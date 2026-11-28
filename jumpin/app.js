@@ -3020,6 +3020,11 @@
             draw();
           });
           actions.appendChild(editBtn);
+          if (state.returnBooking && state.returnBooking.rideId && cloud) {
+            const retViewBtn = el(doc, "button", "textish", "View return trip");
+            on(retViewBtn, "click", function () { openRide(state.returnBooking.rideId); });
+            actions.appendChild(retViewBtn);
+          }
           const cancelBtn = el(doc, "button", "textish", "Cancel reservation");
           on(cancelBtn, "click", function () {
             state = ui.reduce(state, { type: "cancel-ask", role: "rider" });
@@ -3346,7 +3351,7 @@
           boardLoaded = true;
           try {
             state.rides = (rides || []).map(function (ride) {
-              return { rideId: ride.rideId, kind: ride.kind || "offer", claimedFromRequest: !!ride.claimedFromRequest, from: ride.from, to: ride.to, when: whenOf(ride), seats: (ride.seatsLeft == null ? "" : seatsLabel(ride.seatsLeft)), seatsLeft: ride.seatsLeft == null ? 0 : Number(ride.seatsLeft), seatsRequested: Number(ride.seatsRequested) || 0, departAt: ride.departAt, durationMinutes: Number(ride.durationMinutes) || 0, rideCost: Number(ride.rideCost) || 0, note: ride.note || "", driverName: ride.driverName || "", requesterName: ride.requesterName || "", requesterReservationId: ride.requesterReservationId || "" };
+              return { rideId: ride.rideId, status: ride.status || "open", kind: ride.kind || "offer", claimedFromRequest: !!ride.claimedFromRequest, from: ride.from, to: ride.to, when: whenOf(ride), timeZone: ride.timeZone || "", seats: (ride.seatsLeft == null ? "" : seatsLabel(ride.seatsLeft)), seatsLeft: ride.seatsLeft == null ? 0 : Number(ride.seatsLeft), seatsRequested: Number(ride.seatsRequested) || 0, departAt: ride.departAt, durationMinutes: Number(ride.durationMinutes) || 0, rideCost: Number(ride.rideCost) || 0, note: ride.note || "", vehicle: ride.vehicle || "", driverName: ride.driverName || "", driverTripCount: Number(ride.driverTripCount) || 0, seriesId: ride.seriesId || "", returnRideId: ride.returnRideId || "", outboundRideId: ride.outboundRideId || "", riders: ride.riders || [], requesterName: ride.requesterName || "", requesterReservationId: ride.requesterReservationId || "" };
             });
             if (state.mode === "board") draw();
           } catch (err) { /* leave the board that is already on screen */ }

@@ -2756,12 +2756,14 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   // UI test: 1-checkbox appears when matching return ride exists, disables when seats > return seatsLeft, submits returnRideId
   const rtWin = fakeWindow();
   let reservedPayload = null;
+  let openedRetId = "";
+  let boardCb = null;
   const rtCloud = {
-    watchBoard: function () { return function () {}; },
+    watchBoard: function (cb) { boardCb = cb; return function () {}; },
     watchGroup: function () { return function () {}; },
     watchSupportNote: function () { return function () {}; },
     watchPlatformNotice: function () { return function () {}; },
-    watchRide: function () { return function () {}; },
+    watchRide: function (id) { openedRetId = id; return function () {}; },
     roleFor: function () { return ""; },
     seatInfoFor: function () { return null; },
     publicRideUrl: function (id) { return "https://waitlink.app/jumpin?view=ride&ride=" + id; },
@@ -2812,6 +2814,16 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   assert.strictEqual(reservedPayload.vals.returnRideId, "r_ret");
   assert.strictEqual(rtHarness.getState().mode, "reserved");
   assert.strictEqual(rtHarness.getState().notice, "You have seats on both trips.");
+  // View return trip button on reserved screen opens return ride; watchBoard preserves status/seriesId/returnRideId/driverTripCount
+  const viewRetBtn = rtRoot.querySelectorAll("button").find(function (b) { return b.textContent === "View return trip"; });
+  assert.ok(viewRetBtn);
+  viewRetBtn._listeners[0]();
+  assert.strictEqual(openedRetId, "r_ret");
+  boardCb([{ rideId: "r_wb", status: "open", from: "A", to: "B", departAt: Date.now() + 3600000, seatsLeft: 2, driverName: "Ali", driverTripCount: 3, seriesId: "ser_1", returnRideId: "r_ret", timeZone: "America/New_York" }]);
+  assert.strictEqual(rtHarness.getState().rides[0].status, "open");
+  assert.strictEqual(rtHarness.getState().rides[0].returnRideId, "r_ret");
+  assert.strictEqual(rtHarness.getState().rides[0].seriesId, "ser_1");
+  assert.strictEqual(rtHarness.getState().rides[0].driverTripCount, 3);
   rtViewMod.destroy();
 });
 
