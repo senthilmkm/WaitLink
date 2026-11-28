@@ -3353,7 +3353,7 @@
             state.rides = (rides || []).map(function (ride) {
               return { rideId: ride.rideId, status: ride.status || "open", kind: ride.kind || "offer", claimedFromRequest: !!ride.claimedFromRequest, from: ride.from, to: ride.to, when: whenOf(ride), timeZone: ride.timeZone || "", seats: (ride.seatsLeft == null ? "" : seatsLabel(ride.seatsLeft)), seatsLeft: ride.seatsLeft == null ? 0 : Number(ride.seatsLeft), seatsRequested: Number(ride.seatsRequested) || 0, departAt: ride.departAt, durationMinutes: Number(ride.durationMinutes) || 0, rideCost: Number(ride.rideCost) || 0, note: ride.note || "", vehicle: ride.vehicle || "", driverName: ride.driverName || "", driverTripCount: Number(ride.driverTripCount) || 0, seriesId: ride.seriesId || "", returnRideId: ride.returnRideId || "", outboundRideId: ride.outboundRideId || "", riders: ride.riders || [], requesterName: ride.requesterName || "", requesterReservationId: ride.requesterReservationId || "" };
             });
-            if (state.mode === "board") draw();
+            if (state.mode === "board" || (state.mode === "ride" && state.reserveOpen && findReturnRide(state.ride))) draw();
           } catch (err) { /* leave the board that is already on screen */ }
         }) || function () { };
       } catch (err) { boardLoaded = true; stop = function () { }; }
@@ -3406,10 +3406,10 @@
       if (ymd === tStr) return "📅 Today";
       if (ymd === mStr) return "📅 Tomorrow";
       const p = ymd.split("-");
-      const dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      const dt = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
       const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const mos = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      return "📅 " + days[dt.getDay()] + ", " + mos[dt.getMonth()] + " " + Number(p[2]);
+      return "📅 " + days[dt.getUTCDay()] + ", " + mos[dt.getUTCMonth()] + " " + Number(p[2]);
     }
 
     function formatTimePill(hm) {
