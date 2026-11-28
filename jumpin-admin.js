@@ -314,6 +314,7 @@
       } };
     };
     fillTrips(doc, doc.getElementById("jumpin-pending"), doc.getElementById("jumpin-pending-count"), filterBy(lists && lists.pending), function (ride) {
+      if (ride.kind === "request") return seatsLabel(ride.seatsRequested || ride.seatsLeft || 1, "needed");
       return ride.seatsLeft == null ? "Waiting" : seatsLabel(ride.seatsLeft, "");
     }, function (ride) {
       const list = [detailsAct(ride)];
@@ -331,6 +332,7 @@
       return list;
     });
     fillTrips(doc, doc.getElementById("jumpin-upcoming"), doc.getElementById("jumpin-upcoming-count"), filterBy(lists && lists.upcoming), function (ride) {
+      if (ride.kind === "request") return seatsLabel(ride.seatsRequested || ride.seatsLeft || 1, "needed");
       return ride.seatsLeft == null ? "Open" : seatsLabel(ride.seatsLeft, "left");
     }, function (ride) {
       const list = [detailsAct(ride)];
