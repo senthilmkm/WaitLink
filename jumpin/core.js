@@ -534,6 +534,8 @@
       seriesIndex: Number(ride.seriesIndex) || 0,
       seriesTotal: Number(ride.seriesTotal) || 0,
       seriesDays: Array.isArray(ride.seriesDays) ? ride.seriesDays : [],
+      returnRideId: ride.returnRideId || "",
+      outboundRideId: ride.outboundRideId || "",
       driverName: ride.driverName,
       requesterName: ride.requesterName || "",
       requesterReservationId: ride.requesterReservationId || "",

@@ -325,6 +325,7 @@
       reserveSeat: function (rideId, values, options) {
         return call("carpoolReserveSeat", {
           rideId: rideId,
+          returnRideId: values.returnRideId || "",
           name: values.name,
           phone: values.phone,
           seats: Number(values.seats || 1),
@@ -334,6 +335,9 @@
         }).then(function (result) {
           if (result && result.ok && result.secret) {
             if (!options || !options.skipSaveSeat) saveSeat(storage, result.reservationId, result.secret);
+            if (result.returnBooking && result.returnBooking.secret && (!options || !options.skipSaveSeat)) {
+              saveSeat(storage, result.returnBooking.reservationId, result.returnBooking.secret);
+            }
             keys.reserve = "";
           }
           return result;

@@ -370,6 +370,17 @@ function postRide(db, input, now, rng) {
       completedAt: null
     };
     const message = core.systemMessage("Trip posted.", now, 1);
+    const outRide = input && input.outboundRideId ? await tx.get(p.ridePrivate(input.outboundRideId)) : null;
+    if (outRide && outRide.driverPhoneE164 === fields.phone && !outRide.returnRideId) {
+      ride.outboundRideId = outRide.rideId;
+      outRide.returnRideId = rideId;
+      const outPub = await tx.get(p.ridePublic(outRide.rideId));
+      if (outPub) {
+        outPub.returnRideId = rideId;
+        tx.set(p.ridePublic(outRide.rideId), outPub);
+      }
+      tx.set(p.ridePrivate(outRide.rideId), outRide);
+    }
     const pub = core.publicRide(ride, [], [message]);
     pub.updatedAt = now;
     const sent = canSendBoth(config, platform, now);
@@ -440,8 +451,24 @@ function reserveSeat(db, input, now, rng) {
     }
     const notMember = await memberError(tx, config, fields.phone, p);
     if (notMember) return { ok: false, field: "phone", error: notMember, memberDenied: true, contactEmail: config.contactEmail };
+    const returnRideId = input && input.returnRideId && input.returnRideId !== ride.rideId ? String(input.returnRideId) : "";
+    const retRide = returnRideId ? await tx.get(p.ridePrivate(returnRideId)) : null;
+    if (returnRideId) {
+      if (!retRide || retRide.status !== "open" || retRide.departAt <= now || retRide.kind === "request") {
+        return { ok: false, error: "Return trip is no longer available." };
+      }
+      if (fields.phone === retRide.driverPhoneE164) return { ok: false, error: "The driver already has the return trip." };
+      if (retRide.seatsLeft < requested) {
+        return {
+          ok: false,
+          error: retRide.seatsLeft < 1
+            ? "Return trip is now full."
+            : (retRide.seatsLeft === 1 ? "Only 1 seat is left on return trip." : "Only " + retRide.seatsLeft + " seats are left on return trip.")
+        };
+      }
+    }
     const phone = await tx.get(p.phone(fields.phone)) || { postsDay: core.utcDay(now), postsToday: 0, activeReservations: 0 };
-    if (core.activeReservations(phone) >= config.maxActiveReservationsPerPhone) {
+    if (core.activeReservations(phone) + (retRide ? 2 : 1) > config.maxActiveReservationsPerPhone) {
       return { ok: false, error: "You already have " + config.maxActiveReservationsPerPhone + " upcoming seats." };
     }
     const key = p.reservation(ride.rideId, fields.phone);
@@ -452,6 +479,11 @@ function reserveSeat(db, input, now, rng) {
         return { ok: true, reservationId: existing.reservationId, secret: existing.idempotencySecret, already: true, textSent: false };
       }
       return { ok: false, error: "You already have this seat." };
+    }
+    const retKey = retRide ? p.reservation(retRide.rideId, fields.phone) : "";
+    const retExisting = retKey ? await tx.get(retKey) : null;
+    if (retExisting && retExisting.status === "active") {
+      return { ok: false, error: "You already have a seat on the return trip." };
     }
     const secret = core.randomSecret(rng);
     const reservationId = core.randomId("rsv_", rng);
@@ -483,17 +515,76 @@ function reserveSeat(db, input, now, rng) {
     pub.messages = arr(pub.messages).concat([core.systemMessage(reserveMsg, now, pub.messages.length + 1)]);
     pub.updatedAt = now;
     pub.status = ride.status;
+    let returnBooking = null;
+    let retReservation = null;
+    let retPub = null;
+    if (retRide) {
+      const retSecret = core.randomSecret(rng);
+      const retResId = core.randomId("rsv_", rng);
+      retReservation = {
+        reservationId: retResId,
+        rideId: retRide.rideId,
+        name: fields.name,
+        phoneE164: fields.phone,
+        seats: requested,
+        dropoff: "",
+        status: "active",
+        tokenHash: core.hashSecret(retSecret),
+        tokenIssuedAt: now,
+        idempotencyKey: input.idempotencyKey || "",
+        idempotencySecret: retSecret,
+        idempotencyExpiresAt: now + core.IDEMPOTENCY_MS,
+        smsSent: 0,
+        createdAt: retExisting ? retExisting.createdAt : now,
+        cancelledAt: null
+      };
+      retRide.seatsLeft -= requested;
+      if (retRide.activeReservationDocIds.indexOf(retKey) === -1) retRide.activeReservationDocIds.push(retKey);
+      phone.activeReservations = core.activeReservations(phone) + 1;
+      retPub = await tx.get(p.ridePublic(retRide.rideId)) || core.publicRide(retRide, [], []);
+      retPub.seatsLeft = retRide.seatsLeft;
+      retPub.riders = activeRiders(retPub.riders).concat([{ reservationId: retResId, name: fields.name, seats: requested, dropoff: "", driverSeenAt: 0, status: "active" }]);
+      retPub.messages = arr(retPub.messages).concat([core.systemMessage(reserveMsg, now, arr(retPub.messages).length + 1)]);
+      retPub.updatedAt = now;
+      retPub.status = retRide.status;
+      returnBooking = {
+        rideId: retRide.rideId,
+        reservationId: retResId,
+        secret: retSecret,
+        seatsLeft: retRide.seatsLeft,
+        from: retRide.from,
+        to: retRide.to,
+        departAt: retRide.departAt,
+        timeZone: retRide.timeZone
+      };
+    }
     const sent = canSendBoth(config, platform, now);
     if (sent) {
       reservation.smsSent = 1;
       bumpSms(config, platform);
-      const when = core.formatWhen(ride.departAt, ride.timeZone);
       const seatWord = requested === 1 ? "seat" : (requested + " seats");
-      queueText(texts, fields.phone, "JumpIn " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): " + manageUrl("seat", reservationId, secret, ride.rideId, p.groupId), "CARPOOL_RIDER_LINK");
+      const outUrl = manageUrl("seat", reservationId, secret, ride.rideId, p.groupId);
+      const smsBody = retReservation
+        ? "JumpIn round trip " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): Out " + outUrl + " Ret " + manageUrl("seat", returnBooking.reservationId, returnBooking.secret, retRide.rideId, p.groupId)
+        : "JumpIn " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): " + outUrl;
+      if (retReservation) retReservation.smsSent = 1;
+      queueText(texts, fields.phone, smsBody, "CARPOOL_RIDER_LINK");
     }
     tx.set(key, reservation);
     tx.set(p.ridePrivate(ride.rideId), ride);
     tx.set(p.ridePublic(ride.rideId), pub);
+    if (retRide) {
+      tx.set(retKey, retReservation);
+      tx.set(p.ridePrivate(retRide.rideId), retRide);
+      tx.set(p.ridePublic(retRide.rideId), retPub);
+      const retRiderRows = [];
+      for (let i = 0; i < retRide.activeReservationDocIds.length; i++) {
+        const docId = retRide.activeReservationDocIds[i];
+        const row = docId === retKey ? retReservation : await tx.get(docId);
+        if (row && row.status === "active") retRiderRows.push({ phoneE164: row.phoneE164, name: row.name || "", status: "active" });
+      }
+      await rememberRide(tx, retRide, retRiderRows, p);
+    }
     tx.set(p.phone(fields.phone), phone);
     await touchAudience(tx, fields.phone, fields.name, "rider", now, p);
     const riderRows = [];
@@ -509,6 +600,7 @@ function reserveSeat(db, input, now, rng) {
       reservationId: reservationId,
       secret: secret,
       seatsLeft: ride.seatsLeft,
+      returnBooking: returnBooking,
       textSent: sent,
       texts: texts,
       error: sent ? "" : "Seat saved on this browser. Text could not be sent right now."

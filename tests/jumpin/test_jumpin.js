@@ -2709,6 +2709,108 @@ it("creates and cancels Weekly Recurring Rides with tap-to-skip, horizon clamp, 
   view.destroy();
 });
 
+it("links return trips and reserves outbound + return atomically with 1-checkbox UI", async function () {
+  const db = service.createMemoryDb({ "settings/carpool_config": enabledConfig({ maxActiveReservationsPerPhone: 4 }) });
+  const nowRt = Date.UTC(2026, 10, 28, 12, 0, 0);
+  const outPost = await service.postRide(db, postInput({ date: "2026-11-30", time: "08:00", seats: 4, idempotencyKey: "rt_out" }), nowRt);
+  assert.strictEqual(outPost.ok, true);
+  const retPost = await service.postRide(db, postInput({ from: "Office", to: "Library", date: "2026-11-30", time: "17:00", seats: 2, outboundRideId: outPost.rideId, idempotencyKey: "rt_ret" }), nowRt);
+  assert.strictEqual(retPost.ok, true);
+  const snap1 = db.snapshot();
+  assert.strictEqual(snap1["carpool_public/rides/" + outPost.rideId].returnRideId, retPost.rideId);
+  assert.strictEqual(snap1["carpool_public/rides/" + retPost.rideId].outboundRideId, outPost.rideId);
+
+  // Guard: driver cannot reserve own return trip; insufficient return seats rolls back outbound too
+  assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Drv", phone: postInput().phone, seats: 1 }, nowRt)).error, "The driver already has this trip.");
+  assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Sam", phone: "5559876543", seats: 3 }, nowRt)).ok, false);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + outPost.rideId].seatsLeft, 4);
+  assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: "missing_ret", name: "Sam", phone: "5559876543", seats: 1 }, nowRt)).error, "Return trip is no longer available.");
+
+  // Atomic round-trip reserve: 2 seats on both, 1 combined SMS, activeReservations = 2
+  const rtRes = await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Sam", phone: "5559876543", seats: 2, idempotencyKey: "rt_rsv_1" }, nowRt);
+  assert.strictEqual(rtRes.ok, true);
+  assert.strictEqual(rtRes.seatsLeft, 2);
+  assert.strictEqual(rtRes.returnBooking.rideId, retPost.rideId);
+  assert.strictEqual(rtRes.returnBooking.seatsLeft, 0);
+  assert.strictEqual(rtRes.outbox.length, 1);
+  assert.ok(rtRes.outbox[0].body.indexOf("round trip") !== -1);
+  const snap2 = db.snapshot();
+  assert.strictEqual(snap2["carpool_private/rides/" + outPost.rideId].seatsLeft, 2);
+  assert.strictEqual(snap2["carpool_private/rides/" + retPost.rideId].seatsLeft, 0);
+  assert.strictEqual(snap2["carpool_private/phones/" + core.phoneHash16("+15559876543")].activeReservations, 2);
+
+  // Full return trip rejects round-trip reserve atomically
+  assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Lee", phone: "5558881111", seats: 1 }, nowRt)).error, "Return trip is now full.");
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + outPost.rideId].seatsLeft, 2);
+
+  // Already booked on return trip rejects round-trip reserve atomically
+  const outPost2 = await service.postRide(db, postInput({ date: "2026-11-30", time: "09:00", seats: 3, idempotencyKey: "rt_out2" }), nowRt);
+  const retPost2 = await service.postRide(db, postInput({ from: "Office", to: "Library", date: "2026-11-30", time: "18:00", seats: 3, outboundRideId: outPost2.rideId, idempotencyKey: "rt_ret2" }), nowRt);
+  await service.reserveSeat(db, { rideId: retPost2.rideId, name: "Pat", phone: "5557772222", seats: 1, idempotencyKey: "rt_pre_ret" }, nowRt);
+  assert.strictEqual((await service.reserveSeat(db, { rideId: outPost2.rideId, returnRideId: retPost2.rideId, name: "Pat", phone: "5557772222", seats: 1 }, nowRt)).error, "You already have a seat on the return trip.");
+
+  // UI test: 1-checkbox appears when matching return ride exists, disables when seats > return seatsLeft, submits returnRideId
+  const rtWin = fakeWindow();
+  let reservedPayload = null;
+  const rtCloud = {
+    watchBoard: function () { return function () {}; },
+    watchGroup: function () { return function () {}; },
+    watchSupportNote: function () { return function () {}; },
+    watchPlatformNotice: function () { return function () {}; },
+    watchRide: function () { return function () {}; },
+    roleFor: function () { return ""; },
+    seatInfoFor: function () { return null; },
+    publicRideUrl: function (id) { return "https://waitlink.app/jumpin?view=ride&ride=" + id; },
+    reserveSeat: function (id, vals) {
+      reservedPayload = { id: id, vals: vals };
+      return Promise.resolve({
+        ok: true,
+        reservationId: "rsv_o",
+        secret: "sec_o",
+        seatsLeft: 2,
+        returnBooking: { rideId: "r_ret", reservationId: "rsv_r", secret: "sec_r", seatsLeft: 1, from: "Office", to: "Library", departAt: Date.now() + 7200000, timeZone: "America/New_York" }
+      });
+    }
+  };
+  rtWin.JumpInCloud = rtCloud;
+  const rtViewMod = require("../../jumpin/app.js");
+  const rtHarness = rtViewMod.mount(rtWin);
+  const rtRoot = rtHarness.root;
+  const outObj = { rideId: "r_out", kind: "offer", status: "open", from: "Library", to: "Office", departAt: Date.now() + 3600000, seatsTotal: 4, seatsLeft: 4, driverName: "Ali", returnRideId: "r_ret", timeZone: "America/New_York" };
+  const retObj = { rideId: "r_ret", kind: "offer", status: "open", from: "Office", to: "Library", departAt: Date.now() + 7200000, seatsTotal: 2, seatsLeft: 2, driverName: "Ali", outboundRideId: "r_out", timeZone: "America/New_York" };
+  rtHarness.setState(Object.assign(ui.blank(), {
+    mode: "ride",
+    status: "open",
+    reserveOpen: true,
+    ride: outObj,
+    rides: [outObj, retObj]
+  }));
+  const cb = rtRoot.querySelectorAll("input").find(function (i) { return i.type === "checkbox"; });
+  assert.ok(cb);
+  cb.checked = true;
+  cb._listeners[0]();
+  assert.strictEqual(rtRoot.querySelectorAll("input").find(function (i) { return i.name === "returnRideId"; }).value, "r_ret");
+  // Selecting 3 seats (> 2 left on return) auto-unchecks and disables checkbox
+  const seat3 = rtRoot.querySelectorAll("button").find(function (b) { return b.className.indexOf("seat-pill") !== -1 && b.textContent === "3"; });
+  seat3._listeners[0]();
+  assert.strictEqual(cb.checked, false);
+  assert.strictEqual(cb.disabled, true);
+  // Selecting 2 seats re-enables checkbox; check and submit
+  const seat2 = rtRoot.querySelectorAll("button").find(function (b) { return b.className.indexOf("seat-pill") !== -1 && b.textContent === "2"; });
+  seat2._listeners[0]();
+  assert.strictEqual(cb.disabled, false);
+  cb.checked = true;
+  cb._listeners[0]();
+  rtRoot.querySelectorAll("input").find(function (i) { return i.name === "name"; }).value = "Sam";
+  rtRoot.querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "5559876543";
+  rtRoot.children[2].querySelectorAll("button")[0]._listeners[0]();
+  await new Promise(function (r) { setTimeout(r, 0); });
+  assert.strictEqual(reservedPayload.vals.returnRideId, "r_ret");
+  assert.strictEqual(rtHarness.getState().mode, "reserved");
+  assert.strictEqual(rtHarness.getState().notice, "You have seats on both trips.");
+  rtViewMod.destroy();
+});
+
 function fakeWindow() {
   const listeners = {};
   function node(tag) {

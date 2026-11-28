@@ -94,6 +94,13 @@
       "#jumpin-root .seat-pill{min-height:40px;padding:0;border:1px solid var(--border-color,#cbd5e1);border-radius:10px;background:var(--bg-input,#f8fafc);color:var(--text-main,#090d16);font-size:15px;font-weight:700;cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}",
       "#jumpin-root .seat-pill.active{background:var(--primary,#0891b2);border-color:var(--primary,#0891b2);color:#fff;box-shadow:0 2px 8px rgba(8,145,178,.22)}",
       "#jumpin-root .seat-pill:disabled{opacity:.35;cursor:not-allowed;background:#f1f5f9}",
+      "#jumpin-root .return-opt-box{display:flex;align-items:flex-start;gap:10px;padding:12px;margin:0 0 14px;border:1.5px solid var(--border-color,#cbd5e1);border-radius:12px;background:#f8fafc;cursor:pointer;transition:border-color .15s,background-color .15s}",
+      "#jumpin-root .return-opt-box.checked{border-color:var(--primary,#0891b2);background:#ecfeff}",
+      "#jumpin-root .return-opt-box.disabled{opacity:.65;cursor:not-allowed}",
+      "#jumpin-root .return-opt-box input[type=checkbox]{width:20px;height:20px;min-width:20px;min-height:20px;margin:2px 0 0;padding:0;accent-color:var(--primary,#0891b2);flex:0 0 auto;cursor:pointer}",
+      "#jumpin-root .return-opt-text{min-width:0;flex:1}",
+      "#jumpin-root .return-opt-title{font-size:14.5px;font-weight:700;color:var(--text-main,#090d16);margin:0 0 2px}",
+      "#jumpin-root .return-opt-sub{font-size:12.5px;color:var(--text-muted,#475569);margin:0;line-height:1.35}",
       "#jumpin-mid .role-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 4px}",
       "@media (max-width:420px){#jumpin-mid .role-cards{grid-template-columns:1fr}}",
       "#jumpin-mid .role-card{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1.5px solid var(--border-color,#cbd5e1);border-radius:14px;background:var(--bg-input,#f8fafc);text-align:left;cursor:pointer;transition:border-color .15s,background-color .15s,box-shadow .15s}",
@@ -425,6 +432,30 @@
         isDefault: !groupMeta.groupId || groupMeta.groupId === "default"
       };
     }
+    function findReturnRide(outbound) {
+      if (!outbound || outbound.kind === "request") return null;
+      const list = state.rides || [];
+      const nowMs = Date.now();
+      function eligible(r) {
+        if (!r || r.rideId === outbound.rideId || r.status !== "open" || r.kind === "request") return false;
+        if (Number(r.departAt || 0) <= Math.max(nowMs, Number(outbound.departAt || 0)) || Number(r.seatsLeft || 0) < 1) return false;
+        return !(cloud && cloud.seatInfoFor && cloud.seatInfoFor(r));
+      }
+      if (outbound.returnRideId) {
+        const linked = list.find(function (r) { return r && r.rideId === outbound.returnRideId; });
+        return eligible(linked) ? linked : null;
+      }
+      const dName = String(outbound.driverName || "").trim().toLowerCase();
+      const oFrom = String(outbound.from || "").trim().toLowerCase();
+      const oTo = String(outbound.to || "").trim().toLowerCase();
+      return list.find(function (r) {
+        return eligible(r) &&
+          String(r.driverName || "").trim().toLowerCase() === dName &&
+          String(r.from || "").trim().toLowerCase() === oTo &&
+          String(r.to || "").trim().toLowerCase() === oFrom;
+      }) || null;
+    }
+
     function openPostScreen() {
       const kept = state.rides || [];
       postRole = "";
@@ -1175,7 +1206,7 @@
           state.busyAction = "return-post";
           state.draft = values;
           draw();
-          Promise.resolve().then(function () { return cloud.postRide(values); }).then(function (result) {
+          Promise.resolve().then(function () { return cloud.postRide(Object.assign({ outboundRideId: (state.ride && state.ride.rideId) || "" }, values)); }).then(function (result) {
             state.busy = false;
             state.busyAction = "";
             if (!result || result.ok === false) {
@@ -1910,9 +1941,45 @@
         if (current.error && current.field === "phone") phone.className = "input-invalid";
         secRes.appendChild(phone);
         if (current.error && current.field === "phone") secRes.appendChild(el(doc, "p", "error", current.error));
+        const retRide = current.role !== "driver" ? findReturnRide(ride) : null;
+        let retHidden = null;
+        let syncReturnBox = function () { };
         if ((Number(ride.seatsLeft) || 1) > 1) {
           secRes.appendChild(el(doc, "label", "lbl", "Seats"));
-          buildSeatPills(doc, secRes, "seats", Math.min(6, Number(ride.seatsLeft) || 1), draft.seats || 1);
+          buildSeatPills(doc, secRes, "seats", Math.min(6, Number(ride.seatsLeft) || 1), draft.seats || 1, null, function (n) { syncReturnBox(n); });
+        }
+        if (retRide) {
+          retHidden = el(doc, "input");
+          retHidden.type = "hidden";
+          retHidden.name = "returnRideId";
+          const box = el(doc, "label", "return-opt-box");
+          const cb = el(doc, "input");
+          cb.type = "checkbox";
+          cb.checked = !!(draft.returnRideId && Number(draft.seats || 1) <= Number(retRide.seatsLeft || 0));
+          const txt = el(doc, "div", "return-opt-text");
+          txt.appendChild(el(doc, "p", "return-opt-title", "Also reserve return trip"));
+          const sub = el(doc, "p", "return-opt-sub", "");
+          txt.appendChild(sub);
+          box.appendChild(cb);
+          box.appendChild(txt);
+          syncReturnBox = function (pickedCount) {
+            const cnt = Number(pickedCount || draft.seats || 1);
+            const retLeft = Number(retRide.seatsLeft) || 0;
+            const enough = cnt <= retLeft;
+            if (!enough) cb.checked = false;
+            cb.disabled = !enough;
+            retHidden.value = cb.checked ? retRide.rideId : "";
+            box.className = "return-opt-box" + (cb.checked ? " checked" : "") + (enough ? "" : " disabled");
+            sub.textContent = enough
+              ? ((retRide.from || "") + " → " + (retRide.to || "") + " · " + whenOf(retRide) + " · " + seatsLabel(retLeft))
+              : ("Only " + (retLeft === 1 ? "1 seat" : retLeft + " seats") + " left on return trip (" + whenOf(retRide) + ")");
+            const botBtn = rootNode.querySelector ? rootNode.querySelector("#jumpin-bottom button") : null;
+            if (botBtn && !state.busy) botBtn.textContent = cb.checked ? "Confirm both trips" : "Confirm seat";
+          };
+          on(cb, "change", function () { syncReturnBox((secRes.querySelector && secRes.querySelector("input[name=seats]") ? secRes.querySelector("input[name=seats]").value : 1)); });
+          syncReturnBox(draft.seats || 1);
+          secRes.appendChild(retHidden);
+          secRes.appendChild(box);
         }
         secRes.appendChild(el(doc, "label", "lbl", "Drop off location, optional"));
         const dropoff = el(doc, "input");
@@ -2926,6 +2993,10 @@
         }
         if (state.when) card.appendChild(el(doc, "p", "muted", state.when));
         if (state.seatsText) card.appendChild(el(doc, "p", "muted", state.seatsText));
+        if (state.returnBooking) {
+          const rb = state.returnBooking;
+          card.appendChild(el(doc, "p", "muted", "Return: " + (rb.from || "") + " → " + (rb.to || "") + " · " + core.formatWhen(rb.departAt, rb.timeZone || "UTC")));
+        }
         const tripCode = shortTripId(state.rideId || (state.ride && state.ride.rideId));
         if (tripCode) card.appendChild(el(doc, "p", "muted", "Trip ID: " + tripCode));
         if (state.smsNote) {
@@ -2981,10 +3052,10 @@
       if (label === "Copy link" && state.mode === "ride" && state.role === "driver" && state.ride && Number(state.ride.seatsLeft) === 0) label = "Close";
       if (!isPlatformPaused && !label && state.mode === "ride") label = "Close";
       if (state.mode === "board" && ((groupMeta.status && groupMeta.status !== "active") || groupMeta.enabled === false)) label = null;
-      if (label === "Reserve a seat" && state.reserveOpen) label = state.role === "driver" ? "Confirm passenger" : "Confirm seat";
+      if (label === "Reserve a seat" && state.reserveOpen) label = state.role === "driver" ? "Confirm passenger" : ((state.reserveDraft && state.reserveDraft.returnRideId) ? "Confirm both trips" : "Confirm seat");
       if (state.busy && state.mode === "post") label = "Posting…";
       if (state.busy && label === "Save changes") label = "Saving…";
-      if (state.busy && (label === "Confirm seat" || label === "Confirm passenger")) label = "Reserving…";
+      if (state.busy && (label === "Confirm seat" || label === "Confirm both trips" || label === "Confirm passenger")) label = "Reserving…";
       if (state.busy && (label === "Text me a link" || label === "Send message")) label = "Sending…";
       if (isPlatformPaused) label = null;
       if (label) {
@@ -3054,7 +3125,7 @@
             } else state = rememberRide(win, secrets, state, values, when.departAt);
           } else if (label === "Reserve a seat" && !state.reserveOpen) {
             state = Object.assign(ui.reduce(state, { type: "reserve-open" }), { reserveDraft: null });
-          } else if ((label === "Confirm seat" || label === "Confirm passenger") && cloud && state.ride) {
+          } else if ((label === "Confirm seat" || label === "Confirm both trips" || label === "Confirm passenger") && cloud && state.ride) {
             const values = {};
             mid.querySelectorAll("input, select").forEach(function (input) { values[input.name] = input.value; });
             const errors = core.reserveErrors(values);
@@ -3091,9 +3162,10 @@
                     when: state.when,
                     seatsText: seatsLabel(ride.seatsLeft),
                     bookedSeats: bookedSeats,
+                    returnBooking: result.returnBooking || null,
                     link: state.link,
                     smsNote: result.textSent === false ? (result.error || "Seat saved on this browser. Text could not be sent right now.") : "",
-                    notice: wasDriver ? "Passenger added." : (bookedSeats === 1 ? "You have a seat." : "You have " + bookedSeats + " seats.")
+                    notice: wasDriver ? "Passenger added." : (result.returnBooking ? "You have seats on both trips." : (bookedSeats === 1 ? "You have a seat." : "You have " + bookedSeats + " seats."))
                   });
                 }
                 draw();
@@ -3522,7 +3594,7 @@
       (drawerHost || host).appendChild(drawer);
     }
 
-    function buildSeatPills(doc, host, name, maxPick, initialVal, minPick) {
+    function buildSeatPills(doc, host, name, maxPick, initialVal, minPick, onPick) {
       const hidden = el(doc, "input");
       hidden.type = "hidden";
       hidden.name = name;
@@ -3542,6 +3614,7 @@
           picked = n;
           hidden.value = String(n);
           btns.forEach(function (btn, idx) { btn.className = "seat-pill" + (start + idx === n ? " active" : ""); });
+          if (onPick) onPick(n);
         });
         btns.push(b);
         wrap.appendChild(b);
