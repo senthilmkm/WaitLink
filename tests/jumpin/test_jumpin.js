@@ -2726,14 +2726,18 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   assert.strictEqual(db.snapshot()["carpool_private/rides/" + outPost.rideId].seatsLeft, 4);
   assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: "missing_ret", name: "Sam", phone: "5559876543", seats: 1 }, nowRt)).error, "Return trip is no longer available.");
 
-  // Atomic round-trip reserve: 2 seats on both, 1 combined SMS, activeReservations = 2
+  // Atomic round-trip reserve: 2 seats on both, 2 single-segment SMSes, activeReservations = 2
   const rtRes = await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Sam", phone: "5559876543", seats: 2, idempotencyKey: "rt_rsv_1" }, nowRt);
   assert.strictEqual(rtRes.ok, true);
   assert.strictEqual(rtRes.seatsLeft, 2);
   assert.strictEqual(rtRes.returnBooking.rideId, retPost.rideId);
   assert.strictEqual(rtRes.returnBooking.seatsLeft, 0);
-  assert.strictEqual(rtRes.outbox.length, 1);
-  assert.ok(rtRes.outbox[0].body.indexOf("round trip") !== -1);
+  assert.strictEqual(rtRes.outbox.length, 2);
+  assert.ok(rtRes.outbox[1].body.indexOf("return") !== -1);
+  // Idempotency retry preserves returnBooking
+  const rtRetry = await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Sam", phone: "5559876543", seats: 2, idempotencyKey: "rt_rsv_1" }, nowRt);
+  assert.strictEqual(rtRetry.already, true);
+  assert.strictEqual(rtRetry.returnBooking.reservationId, rtRes.returnBooking.reservationId);
   const snap2 = db.snapshot();
   assert.strictEqual(snap2["carpool_private/rides/" + outPost.rideId].seatsLeft, 2);
   assert.strictEqual(snap2["carpool_private/rides/" + retPost.rideId].seatsLeft, 0);

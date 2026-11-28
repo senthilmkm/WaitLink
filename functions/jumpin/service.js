@@ -440,6 +440,36 @@ function reserveSeat(db, input, now, rng) {
     if (ride.status !== "open" || ride.departAt <= now) return { ok: false, error: "This trip has already left." };
     if (ride.kind === "request") return { ok: false, error: "This ride still needs a driver." };
     if (fields.phone === ride.driverPhoneE164) return { ok: false, error: "The driver already has this trip." };
+    const returnRideId = input && input.returnRideId && input.returnRideId !== ride.rideId ? String(input.returnRideId) : "";
+    const retRide = returnRideId ? await tx.get(p.ridePrivate(returnRideId)) : null;
+    const retKey = retRide ? p.reservation(retRide.rideId, fields.phone) : "";
+    const retExisting = retKey ? await tx.get(retKey) : null;
+    const key = p.reservation(ride.rideId, fields.phone);
+    const existing = await tx.get(key);
+    if (existing && existing.status === "active") {
+      const sameKey = input.idempotencyKey && existing.idempotencyKey === input.idempotencyKey;
+      if (sameKey && existing.idempotencySecret && existing.idempotencyExpiresAt > now) {
+        const retMatch = retRide && retExisting && retExisting.status === "active" && retExisting.idempotencyKey === input.idempotencyKey && retExisting.idempotencySecret && retExisting.idempotencyExpiresAt > now;
+        return {
+          ok: true,
+          reservationId: existing.reservationId,
+          secret: existing.idempotencySecret,
+          already: true,
+          returnBooking: retMatch ? {
+            rideId: retRide.rideId,
+            reservationId: retExisting.reservationId,
+            secret: retExisting.idempotencySecret,
+            seatsLeft: retRide.seatsLeft,
+            from: retRide.from,
+            to: retRide.to,
+            departAt: retRide.departAt,
+            timeZone: retRide.timeZone
+          } : null,
+          textSent: false
+        };
+      }
+      return { ok: false, error: "You already have this seat." };
+    }
     const requested = fields.seats || 1;
     if (ride.seatsLeft < requested) {
       return {
@@ -451,8 +481,6 @@ function reserveSeat(db, input, now, rng) {
     }
     const notMember = await memberError(tx, config, fields.phone, p);
     if (notMember) return { ok: false, field: "phone", error: notMember, memberDenied: true, contactEmail: config.contactEmail };
-    const returnRideId = input && input.returnRideId && input.returnRideId !== ride.rideId ? String(input.returnRideId) : "";
-    const retRide = returnRideId ? await tx.get(p.ridePrivate(returnRideId)) : null;
     if (returnRideId) {
       if (!retRide || retRide.status !== "open" || retRide.departAt <= now || retRide.kind === "request") {
         return { ok: false, error: "Return trip is no longer available." };
@@ -471,17 +499,6 @@ function reserveSeat(db, input, now, rng) {
     if (core.activeReservations(phone) + (retRide ? 2 : 1) > config.maxActiveReservationsPerPhone) {
       return { ok: false, error: "You already have " + config.maxActiveReservationsPerPhone + " upcoming seats." };
     }
-    const key = p.reservation(ride.rideId, fields.phone);
-    const existing = await tx.get(key);
-    if (existing && existing.status === "active") {
-      const sameKey = input.idempotencyKey && existing.idempotencyKey === input.idempotencyKey;
-      if (sameKey && existing.idempotencySecret && existing.idempotencyExpiresAt > now) {
-        return { ok: true, reservationId: existing.reservationId, secret: existing.idempotencySecret, already: true, textSent: false };
-      }
-      return { ok: false, error: "You already have this seat." };
-    }
-    const retKey = retRide ? p.reservation(retRide.rideId, fields.phone) : "";
-    const retExisting = retKey ? await tx.get(retKey) : null;
     if (retExisting && retExisting.status === "active") {
       return { ok: false, error: "You already have a seat on the return trip." };
     }
@@ -564,11 +581,12 @@ function reserveSeat(db, input, now, rng) {
       bumpSms(config, platform);
       const seatWord = requested === 1 ? "seat" : (requested + " seats");
       const outUrl = manageUrl("seat", reservationId, secret, ride.rideId, p.groupId);
-      const smsBody = retReservation
-        ? "JumpIn round trip " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): Out " + outUrl + " Ret " + manageUrl("seat", returnBooking.reservationId, returnBooking.secret, retRide.rideId, p.groupId)
-        : "JumpIn " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): " + outUrl;
-      if (retReservation) retReservation.smsSent = 1;
-      queueText(texts, fields.phone, smsBody, "CARPOOL_RIDER_LINK");
+      queueText(texts, fields.phone, "JumpIn " + seatWord + " (" + shortRoute(ride.from, ride.to) + "): " + outUrl, "CARPOOL_RIDER_LINK");
+      if (retReservation && canSendBoth(config, platform, now)) {
+        retReservation.smsSent = 1;
+        bumpSms(config, platform);
+        queueText(texts, fields.phone, "JumpIn return " + seatWord + " (" + shortRoute(retRide.from, retRide.to) + "): " + manageUrl("seat", returnBooking.reservationId, returnBooking.secret, retRide.rideId, p.groupId), "CARPOOL_RIDER_LINK");
+      }
     }
     tx.set(key, reservation);
     tx.set(p.ridePrivate(ride.rideId), ride);
