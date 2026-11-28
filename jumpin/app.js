@@ -2509,13 +2509,14 @@
           state.draft = draft;
         }
         if (state.error && !state.field) mid.appendChild(el(doc, "p", "error", state.error));
+        const isReturnDraft = !!(state.draft && state.draft.outboundRideId);
         const postHead = el(doc, "div", "post-head");
         const postBadges = el(doc, "div", "hero-badges");
-        postBadges.appendChild(el(doc, "span", "hero-eyebrow", postRole === "rider" ? "Ride Request" : (postRole === "driver" ? "New Trip" : "New Post")));
+        postBadges.appendChild(el(doc, "span", "hero-eyebrow", postRole === "rider" ? "Ride Request" : (isReturnDraft ? "Return Trip" : (postRole === "driver" ? "New Trip" : "New Post"))));
         postBadges.appendChild(el(doc, "span", "hero-group-pill", "📍 " + (groupMeta.name || "Its-OK")));
         postHead.appendChild(postBadges);
-        postHead.appendChild(el(doc, "h1", "", postRole === "rider" ? "Request a ride" : (postRole === "driver" ? "Offer a ride" : "Post a ride")));
-        if (platformNotice.needARideEnabled) {
+        postHead.appendChild(el(doc, "h1", "", postRole === "rider" ? "Request a ride" : (isReturnDraft ? "Post return trip" : (postRole === "driver" ? "Offer a ride" : "Post a ride"))));
+        if (platformNotice.needARideEnabled && !isReturnDraft) {
           const stepLbl = el(doc, "label", "lbl", "Step 1 · What are you posting?");
           stepLbl.style.marginTop = "10px";
           postHead.appendChild(stepLbl);
@@ -2626,6 +2627,13 @@
           secRoute.appendChild(rf);
         });
         mid.appendChild(secRoute);
+        if (state.draft && state.draft.outboundRideId) {
+          const outIn = el(doc, "input");
+          outIn.type = "hidden";
+          outIn.name = "outboundRideId";
+          outIn.value = state.draft.outboundRideId;
+          mid.appendChild(outIn);
+        }
         const secSched = el(doc, "section", "post-section");
         const isWeeklyView = postRole !== "rider" && repeatMode === "weekly";
         const dtPair = el(doc, "div", "form-pair");
@@ -2696,7 +2704,7 @@
         if (postInputs.time) on(postInputs.time, "change", function () { pickedWhen = ""; syncWhenChips(); refreshRepeatPreview(); });
         syncWhenChips();
         secSched.appendChild(whenChips);
-        if (postRole !== "rider") {
+        if (postRole !== "rider" && !(state.draft && state.draft.outboundRideId)) {
           secSched.appendChild(el(doc, "label", "lbl", "Repeat"));
           const repSeg = el(doc, "div", "repeat-seg");
           [["once", "One-time"], ["weekly", "Weekly"]].forEach(function (opt) {
@@ -2969,9 +2977,11 @@
             });
             actions.appendChild(editPosted);
           }
-          const retBtn = el(doc, "button", "textish", "Post return trip");
-          on(retBtn, "click", function () { startReturnTrip(state.ride); });
-          actions.appendChild(retBtn);
+          if (!(state.ride && state.ride.outboundRideId)) {
+            const retBtn = el(doc, "button", "textish", "Post return trip");
+            on(retBtn, "click", function () { startReturnTrip(state.ride); });
+            actions.appendChild(retBtn);
+          }
           const cancel = el(doc, "button", "textish", "Cancel trip");
           on(cancel, "click", function () { state = ui.reduce(state, { type: "cancel-ask", role: "driver" }); draw(); });
           actions.appendChild(cancel);
@@ -3328,6 +3338,13 @@
         mode: "posted",
         role: isReq ? "requester" : "driver",
         status: result.status || "open",
+        driverSheet: "",
+        editOpen: false,
+        reserveOpen: false,
+        claimOpen: false,
+        waitlistOpen: false,
+        sheet: "",
+        recovery: "",
         route: values.from + " → " + values.to,
         when: when,
         seriesCount: seriesCount,
@@ -3337,7 +3354,7 @@
         rideId: firstId,
         ride: isReq
           ? { rideId: firstId, kind: "request", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsLeft: reqSeats, seatsRequested: reqSeats, rideCost: Number(values.rideCost) || 0, note: values.note || "", requesterName: values.name || "", requesterReservationId: result.reservationId || "" }
-          : { rideId: firstId, kind: "offer", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsLeft: Number(values.seats || 3), rideCost: Number(values.rideCost) || 0, note: values.note || "", driverName: values.name || "" },
+          : { rideId: firstId, kind: "offer", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsTotal: Number(values.seats || 3), seatsLeft: Number(values.seats || 3), durationMinutes: Number(values.durationMinutes) || 60, rideCost: Number(values.rideCost) || 0, note: values.note || "", vehicle: values.vehicle || "", driverName: values.name || "", outboundRideId: values.outboundRideId || "" },
         rides: kept,
         smsNote: result.textSent === false ? (result.error || (isReq ? "Request posted on this browser. Text could not be sent right now." : "Trip posted on this browser. Text could not be sent right now.")) : ""
       });
@@ -3641,6 +3658,7 @@
       const kept = state.rides || [];
       const saved = loadProfile();
       const draft = {
+        outboundRideId: r.rideId || "",
         name: r.driverName || saved.name || "",
         phone: saved.phone || "",
         from: r.to || "",
@@ -3649,9 +3667,13 @@
         time: String(p.hour).padStart(2, "0") + ":" + String(p.minute).padStart(2, "0"),
         seats: String(r.seatsTotal || r.seatsLeft || 3),
         durationMinutes: Number(r.durationMinutes) || 30,
+        vehicle: r.vehicle || saved.vehicle || "",
         rideCost: r.rideCost ? String(r.rideCost) : "",
         note: r.note || ""
       };
+      repeatMode = "once";
+      repeatWeekdays = [];
+      repeatSkips = [];
       if (state.mode === "ride" && state.role === "driver" && r.rideId) {
         state = ui.reduce(state, { type: "driver-sheet", which: "return" });
       } else {

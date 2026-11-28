@@ -2753,6 +2753,13 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   await service.reserveSeat(db, { rideId: retPost2.rideId, name: "Pat", phone: "5557772222", seats: 1, idempotencyKey: "rt_pre_ret" }, nowRt);
   assert.strictEqual((await service.reserveSeat(db, { rideId: outPost2.rideId, returnRideId: retPost2.rideId, name: "Pat", phone: "5557772222", seats: 1 }, nowRt)).error, "You already have a seat on the return trip.");
 
+  // Cancelling return trip clears outbound.returnRideId and allows linking a replacement return trip
+  await service.cancelTrip(db, { rideId: retPost2.rideId, secret: retPost2.secret }, nowRt);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + outPost2.rideId].returnRideId, "");
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + outPost2.rideId].returnRideId, "");
+  const retPost3 = await service.postRide(db, postInput({ from: "Office", to: "Library", date: "2026-11-30", time: "19:00", seats: 3, outboundRideId: outPost2.rideId, idempotencyKey: "rt_ret3" }), nowRt);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + outPost2.rideId].returnRideId, retPost3.rideId);
+
   // UI test: 1-checkbox appears when matching return ride exists, disables when seats > return seatsLeft, submits returnRideId
   const rtWin = fakeWindow();
   let reservedPayload = null;
@@ -2824,6 +2831,52 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   assert.strictEqual(rtHarness.getState().rides[0].returnRideId, "r_ret");
   assert.strictEqual(rtHarness.getState().rides[0].seriesId, "ser_1");
   assert.strictEqual(rtHarness.getState().rides[0].driverTripCount, 3);
+
+  // Post return trip from "posted" screen preserves outboundRideId and from driverSheet closes sheet on success
+  let postedReturnVals = null;
+  rtCloud.postRide = function (vals) {
+    postedReturnVals = vals;
+    return Promise.resolve({ ok: true, rideId: "r_ret_new", secret: "sec_rn", status: "open", textSent: true });
+  };
+  rtHarness.setState(Object.assign(ui.blank(), {
+    mode: "posted",
+    role: "driver",
+    status: "open",
+    route: "Library → Office",
+    when: "Mon 8:00 AM",
+    seatsText: "4 seats left",
+    ride: outObj,
+    rides: [outObj]
+  }));
+  const postRetFromPosted = rtRoot.querySelectorAll("button").find(function (b) { return b.textContent === "Post return trip"; });
+  assert.ok(postRetFromPosted);
+  postRetFromPosted._listeners[0]();
+  assert.strictEqual(rtHarness.getState().mode, "post");
+  assert.strictEqual(rtRoot.querySelectorAll("input").find(function (i) { return i.name === "outboundRideId"; }).value, "r_out");
+  rtRoot.querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "5551234567";
+  rtRoot.children[2].querySelectorAll("button")[0]._listeners[0]();
+  await new Promise(function (r) { setTimeout(r, 0); });
+  assert.strictEqual(postedReturnVals.outboundRideId, "r_out");
+  assert.strictEqual(rtHarness.getState().mode, "posted");
+  assert.strictEqual(rtRoot.querySelectorAll("button").find(function (b) { return b.textContent === "Post return trip"; }), undefined);
+
+  // From ride view driverSheet="return", posting closes the sheet cleanly
+  postedReturnVals = null;
+  rtHarness.setState(Object.assign(ui.blank(), {
+    mode: "ride",
+    role: "driver",
+    status: "open",
+    driverSheet: "return",
+    ride: outObj,
+    draft: { name: "Ali", phone: "5551234567", from: "Office", to: "Library", date: "2026-12-01", time: "17:00", seats: "3", durationMinutes: 30 }
+  }));
+  const sheetSubmit = rtRoot.querySelectorAll("button").find(function (b) { return b.className === "confirm-primary" && b.textContent === "Post return trip"; });
+  assert.ok(sheetSubmit);
+  sheetSubmit._listeners[0]();
+  await new Promise(function (r) { setTimeout(r, 0); });
+  assert.strictEqual(postedReturnVals.outboundRideId, "r_out");
+  assert.strictEqual(rtHarness.getState().mode, "posted");
+  assert.strictEqual(rtHarness.getState().driverSheet, "");
   rtViewMod.destroy();
 });
 

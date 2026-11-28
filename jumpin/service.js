@@ -371,7 +371,8 @@ function postRide(db, input, now, rng) {
     };
     const message = core.systemMessage("Trip posted.", now, 1);
     const outRide = input && input.outboundRideId ? await tx.get(p.ridePrivate(input.outboundRideId)) : null;
-    if (outRide && outRide.driverPhoneE164 === fields.phone && !outRide.returnRideId) {
+    const prevRet = outRide && outRide.returnRideId ? await tx.get(p.ridePrivate(outRide.returnRideId)) : null;
+    if (outRide && outRide.driverPhoneE164 === fields.phone && outRide.status !== "cancelled" && (!outRide.returnRideId || (prevRet && prevRet.status === "cancelled"))) {
       ride.outboundRideId = outRide.rideId;
       outRide.returnRideId = rideId;
       const outPub = await tx.get(p.ridePublic(outRide.rideId));
@@ -1114,6 +1115,18 @@ async function releaseRide(tx, ride, now, outbox, config, systemText, admin, p, 
     bumpSms(config, platform);
     const when = core.formatWhen(ride.departAt, ride.timeZone);
     queueText(outbox, notifyOwnerPhone, "JumpIn admin cancelled (" + shortRoute(ride.from, ride.to) + ", " + when + ").", "CARPOOL_TRIP_CANCELLED");
+  }
+  if (ride.outboundRideId) {
+    const outRide = await tx.get(p.ridePrivate(ride.outboundRideId));
+    if (outRide && outRide.returnRideId === ride.rideId) {
+      outRide.returnRideId = "";
+      tx.set(p.ridePrivate(outRide.rideId), outRide);
+      const outPub = await tx.get(p.ridePublic(outRide.rideId));
+      if (outPub) {
+        outPub.returnRideId = "";
+        tx.set(p.ridePublic(outRide.rideId), outPub);
+      }
+    }
   }
   ride.status = "cancelled";
   ride.cancelledAt = now;
