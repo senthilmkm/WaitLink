@@ -2764,6 +2764,7 @@ function cancelSeries(db, input, now) {
       t.ride.updatedAt = clock;
       t.pub.status = "cancelled";
       t.pub.seatsLeft = 0;
+      t.pub.riders = [];
       t.pub.updatedAt = clock;
       t.pub.messages = arr(t.pub.messages).concat([core.systemMessage("Trip cancelled.", clock, arr(t.pub.messages).length + 1)]);
       t.activeRes.forEach(function (r) {

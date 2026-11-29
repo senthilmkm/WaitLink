@@ -2600,6 +2600,7 @@ it("creates and cancels Weekly Recurring Rides with tap-to-skip, horizon clamp, 
   assert.strictEqual(cSer.ok, true);
   assert.strictEqual(cSer.cancelledCount, 3);
   assert.strictEqual(cSer.outbox.length, 1);
+  assert.deepStrictEqual(db.snapshot()["carpool_public/rides/" + res.rideIds[0]].riders, []);
   const cSerAgain = await service.cancelSeries(db, { seriesId: res.seriesId, secret: res.secret }, nowRec);
   assert.strictEqual(cSerAgain.already, true);
   assert.strictEqual((await service.cancelSeries(db, { seriesId: res.seriesId, secret: "bad" }, nowRec)).ok, false);
@@ -2798,10 +2799,14 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
     ride: outObj,
     rides: [outObj, retObj]
   }));
-  const cb = rtRoot.querySelectorAll("input").find(function (i) { return i.type === "checkbox"; });
+  let cb = rtRoot.querySelectorAll("input").find(function (i) { return i.type === "checkbox"; });
   assert.ok(cb);
   cb.checked = true;
   cb._listeners[0]();
+  // Live watchBoard redraw while reserve form is open preserves checked return checkbox
+  boardCb([outObj, retObj]);
+  cb = rtRoot.querySelectorAll("input").find(function (i) { return i.type === "checkbox"; });
+  assert.strictEqual(cb.checked, true);
   assert.strictEqual(rtRoot.querySelectorAll("input").find(function (i) { return i.name === "returnRideId"; }).value, "r_ret");
   // Selecting 3 seats (> 2 left on return) auto-unchecks and disables checkbox
   const seat3 = rtRoot.querySelectorAll("button").find(function (b) { return b.className.indexOf("seat-pill") !== -1 && b.textContent === "3"; });
@@ -2814,6 +2819,7 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   assert.strictEqual(cb.disabled, false);
   cb.checked = true;
   cb._listeners[0]();
+  assert.strictEqual(rtRoot.querySelectorAll("input").find(function (i) { return i.name === "returnRideId"; }).value, "r_ret");
   rtRoot.querySelectorAll("input").find(function (i) { return i.name === "name"; }).value = "Sam";
   rtRoot.querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "5559876543";
   rtRoot.children[2].querySelectorAll("button")[0]._listeners[0]();

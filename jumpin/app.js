@@ -1946,7 +1946,10 @@
         let syncReturnBox = function () { };
         if ((Number(ride.seatsLeft) || 1) > 1) {
           secRes.appendChild(el(doc, "label", "lbl", "Seats"));
-          buildSeatPills(doc, secRes, "seats", Math.min(6, Number(ride.seatsLeft) || 1), draft.seats || 1, null, function (n) { syncReturnBox(n); });
+          buildSeatPills(doc, secRes, "seats", Math.min(6, Number(ride.seatsLeft) || 1), draft.seats || 1, null, function (n) {
+            state.reserveDraft = Object.assign({}, state.reserveDraft || {}, { seats: String(n) });
+            syncReturnBox(n);
+          });
         }
         if (retRide) {
           retHidden = el(doc, "input");
@@ -1976,7 +1979,11 @@
             const botBtn = rootNode.querySelector ? rootNode.querySelector("#jumpin-bottom button") : null;
             if (botBtn && !state.busy) botBtn.textContent = cb.checked ? "Confirm both trips" : "Confirm seat";
           };
-          on(cb, "change", function () { syncReturnBox((secRes.querySelector && secRes.querySelector("input[name=seats]") ? secRes.querySelector("input[name=seats]").value : 1)); });
+          on(cb, "change", function () {
+            const pickedSeats = secRes.querySelector && secRes.querySelector("input[name=seats]") ? secRes.querySelector("input[name=seats]").value : 1;
+            syncReturnBox(pickedSeats);
+            state.reserveDraft = Object.assign({}, state.reserveDraft || {}, { name: name.value, phone: phone.value, seats: String(pickedSeats), returnRideId: retHidden.value });
+          });
           syncReturnBox(draft.seats || 1);
           secRes.appendChild(retHidden);
           secRes.appendChild(box);
