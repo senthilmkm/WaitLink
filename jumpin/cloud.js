@@ -372,6 +372,9 @@
       ackRider: function (rideId, secret, reservationId, seen) {
         return call("carpoolAckRider", { rideId: rideId, secret: secret, reservationId: reservationId, seen: seen });
       },
+      rideRoster: function (rideId, secret) {
+        return call("carpoolRideRoster", { rideId: rideId, secret: secret });
+      },
       sendManageLink: function (rideId, phone, role) {
         return call("carpoolSendManageLink", { rideId: rideId, phone: phone, role: role });
       },

@@ -22,6 +22,8 @@ function call(db, name, data, auth, now) {
   if (name === "carpoolEditRide") return service.editRide(db, body, now);
   if (name === "carpoolCompleteTrip") return service.completeTrip(db, body, now);
   if (name === "carpoolAckRider") return service.ackRider(db, body, now);
+  if (name === "carpoolRideRoster") return service.rideRoster(db, body);
+  if (name === "carpoolScrubPublicRiders") return service.scrubStoredPublicRiders(db);
   if (name === "carpoolSendManageLink") return service.sendManageLink(db, body, now);
   if (name === "carpoolPostMessage") return service.postMessage(db, body, now);
   if (name === "carpoolListPending") return service.listAdmin(db, email, now, body.groupId);

@@ -294,6 +294,50 @@ function activeRiders(list) {
   return arr(list).filter(function (row) { return row.status === "active"; });
 }
 
+function publicRider(row) {
+  return {
+    reservationId: row.reservationId,
+    seats: Number(row.seats) || 1,
+    driverSeenAt: row.driverSeenAt || 0,
+    status: "active"
+  };
+}
+
+function scrubPublicRiders(riders) {
+  return activeRiders(riders).map(publicRider);
+}
+
+function scrubSystemMessage(message) {
+  if (!message || message.kind !== "system" || typeof message.text !== "string") return message;
+  let next = message.text;
+  next = next.replace(/^.+ reserved (\d+) seats\.$/, "$1 seats were reserved.");
+  next = next.replace(/^.+ reserved a seat\.$/, "A seat was reserved.");
+  next = next.replace(/^.+ updated to (\d+ seats?)\.$/, "A passenger updated to $1.");
+  next = next.replace(/^.+ removed by driver \((.+)\)$/, "A passenger was removed by driver ($1).");
+  next = next.replace(/^.+ updated to (\d+ seats?) by driver \((.+)\)$/, "A passenger was updated to $1 by driver ($2).");
+  const cancelled = /^(.+) cancelled\.$/.exec(next);
+  if (cancelled && cancelled[1] !== "Trip" && cancelled[1] !== "Ride request" && cancelled[1] !== "Request" && cancelled[1] !== "A passenger") {
+    next = "A passenger cancelled.";
+  }
+  if (next === message.text) return message;
+  return Object.assign({}, message, { text: next });
+}
+
+function needsPublicSeal(pub) {
+  if (!pub || pub.status === "missing") return false;
+  if (arr(pub.riders).some(function (row) { return row && (row.name || row.dropoff); })) return true;
+  return arr(pub.messages).some(function (message) {
+    return message && scrubSystemMessage(message).text !== message.text;
+  });
+}
+
+function sealPublic(pub) {
+  if (!pub || typeof pub !== "object" || pub.status === "missing") return pub;
+  pub.riders = scrubPublicRiders(pub.riders);
+  if (pub.messages) pub.messages = arr(pub.messages).map(scrubSystemMessage);
+  return pub;
+}
+
 async function memberError(tx, config, e164, p) {
   if (!config.membersOnly) return "";
   const pack = await tx.get(p ? p.memberIndex : "carpool_private/member_index") || { members: [] };
@@ -378,7 +422,7 @@ function postRide(db, input, now, rng) {
       const outPub = await tx.get(p.ridePublic(outRide.rideId));
       if (outPub) {
         outPub.returnRideId = rideId;
-        tx.set(p.ridePublic(outRide.rideId), outPub);
+        tx.set(p.ridePublic(outRide.rideId), sealPublic(outPub));
       }
       tx.set(p.ridePrivate(outRide.rideId), outRide);
     }
@@ -398,7 +442,7 @@ function postRide(db, input, now, rng) {
     phone.postsToday = today + 1;
     phone.updatedAt = now;
     tx.set(p.ridePrivate(rideId), ride);
-    tx.set(p.ridePublic(rideId), pub);
+    tx.set(p.ridePublic(rideId), sealPublic(pub));
     tx.set(p.phone(fields.phone), phone);
     if (idemKey) {
       tx.set(p.limit("post_" + idemKey), { rideId: rideId, secret: secret, status: status, expiresAt: now + core.IDEMPOTENCY_MS });
@@ -528,8 +572,8 @@ function reserveSeat(db, input, now, rng) {
     phone.updatedAt = now;
     const pub = await tx.get(p.ridePublic(ride.rideId)) || core.publicRide(ride, [], []);
     pub.seatsLeft = ride.seatsLeft;
-    pub.riders = activeRiders(pub.riders).concat([{ reservationId: reservationId, name: fields.name, seats: requested, dropoff: fields.dropoff || "", driverSeenAt: input.driverAck === true ? now : 0, status: "active" }]);
-    const reserveMsg = requested === 1 ? (fields.name + " reserved a seat.") : (fields.name + " reserved " + requested + " seats.");
+    pub.riders = activeRiders(pub.riders).concat([{ reservationId: reservationId, seats: requested, driverSeenAt: input.driverAck === true ? now : 0, status: "active" }]);
+    const reserveMsg = requested === 1 ? "A seat was reserved." : (requested + " seats were reserved.");
     pub.messages = arr(pub.messages).concat([core.systemMessage(reserveMsg, now, pub.messages.length + 1)]);
     pub.updatedAt = now;
     pub.status = ride.status;
@@ -561,7 +605,7 @@ function reserveSeat(db, input, now, rng) {
       phone.activeReservations = core.activeReservations(phone) + 1;
       retPub = await tx.get(p.ridePublic(retRide.rideId)) || core.publicRide(retRide, [], []);
       retPub.seatsLeft = retRide.seatsLeft;
-      retPub.riders = activeRiders(retPub.riders).concat([{ reservationId: retResId, name: fields.name, seats: requested, dropoff: "", driverSeenAt: 0, status: "active" }]);
+      retPub.riders = activeRiders(retPub.riders).concat([{ reservationId: retResId, seats: requested, driverSeenAt: 0, status: "active" }]);
       retPub.messages = arr(retPub.messages).concat([core.systemMessage(reserveMsg, now, arr(retPub.messages).length + 1)]);
       retPub.updatedAt = now;
       retPub.status = retRide.status;
@@ -591,11 +635,11 @@ function reserveSeat(db, input, now, rng) {
     }
     tx.set(key, reservation);
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     if (retRide) {
       tx.set(retKey, retReservation);
       tx.set(p.ridePrivate(retRide.rideId), retRide);
-      tx.set(p.ridePublic(retRide.rideId), retPub);
+      tx.set(p.ridePublic(retRide.rideId), sealPublic(retPub));
       const retRiderRows = [];
       for (let i = 0; i < retRide.activeReservationDocIds.length; i++) {
         const docId = retRide.activeReservationDocIds[i];
@@ -676,13 +720,13 @@ function updateSeat(db, input, now) {
     if (pub) {
       pub.seatsLeft = ride.seatsLeft;
       pub.riders = arr(pub.riders).map(function (row) {
-        if (row.reservationId === reservation.reservationId) return { reservationId: row.reservationId, name: row.name, seats: seats, dropoff: reservation.dropoff || row.dropoff || "", driverSeenAt: delta > 0 ? 0 : (row.driverSeenAt || 0), status: "active" };
+        if (row.reservationId === reservation.reservationId) return { reservationId: row.reservationId, seats: seats, driverSeenAt: delta > 0 ? 0 : (row.driverSeenAt || 0), status: "active" };
         return row;
       });
       const word = seats === 1 ? "1 seat." : (seats + " seats.");
-      pub.messages = arr(pub.messages).concat([core.systemMessage(reservation.name + " updated to " + word, now, arr(pub.messages).length + 1)]);
+      pub.messages = arr(pub.messages).concat([core.systemMessage("A passenger updated to " + word, now, arr(pub.messages).length + 1)]);
       pub.updatedAt = now;
-      tx.set(p.ridePublic(ride.rideId), pub);
+      tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     }
     if (ride.driverPhoneE164 && canSendBoth(config, platform, now)) {
       bumpSms(config, platform);
@@ -781,9 +825,9 @@ function cancelSeat(db, input, now) {
         if (row.reservationId === reservation.reservationId) return { reservationId: row.reservationId, name: row.name, status: "cancelled" };
         return row;
       }).filter(function (row) { return row.status === "active"; });
-      pub.messages = arr(pub.messages).concat([core.systemMessage(reservation.name + " cancelled.", now, arr(pub.messages).length + 1)]);
+      pub.messages = arr(pub.messages).concat([core.systemMessage("A passenger cancelled.", now, arr(pub.messages).length + 1)]);
       pub.updatedAt = now;
-      tx.set(p.ridePublic(ride.rideId), pub);
+      tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     }
     tx.set(key, reservation);
     tx.set(p.ridePrivate(ride.rideId), ride);
@@ -862,8 +906,8 @@ function removeRider(db, input, now) {
     const deltaCount = Math.abs(freed);
     const deltaWord = deltaCount === 1 ? "1 seat" : deltaCount + " seats";
     const sysText = keepSeats === 0
-      ? (target.name || "Passenger") + " removed by driver (" + deltaWord + " freed)."
-      : (target.name || "Passenger") + " updated to " + (keepSeats === 1 ? "1 seat" : keepSeats + " seats") + " by driver (" + (freed > 0 ? deltaWord + " freed" : deltaWord + " added") + ").";
+      ? "A passenger was removed by driver (" + deltaWord + " freed)."
+      : "A passenger was updated to " + (keepSeats === 1 ? "1 seat" : keepSeats + " seats") + " by driver (" + (freed > 0 ? deltaWord + " freed" : deltaWord + " added") + ").";
     pub.messages = arr(pub.messages).concat([core.systemMessage(sysText, now, arr(pub.messages).length + 1)]);
     pub.updatedAt = now;
     if (target.phoneE164 && canSendBoth(config, platform, now)) {
@@ -876,7 +920,7 @@ function removeRider(db, input, now) {
     notifyWaitlist(ride, config, platform, now, texts, p);
     tx.set(targetKey, target);
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     await rememberRide(tx, ride, riderRows, p);
     saveConfig(tx, config, p, texts.length ? platform : null);
     return { ok: true, seatsLeft: ride.seatsLeft, keepSeats: keepSeats, ride: pub, texts: texts };
@@ -956,7 +1000,7 @@ function completeTrip(db, input, now) {
       pub.status = "completed";
       pub.messages = arr(pub.messages).concat([core.systemMessage("Trip completed.", now, arr(pub.messages).length + 1)]);
       pub.updatedAt = now;
-      tx.set(p.ridePublic(ride.rideId), pub);
+      tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     }
     tx.set(p.ridePrivate(ride.rideId), ride);
     if (drvPhone) {
@@ -1055,7 +1099,7 @@ function editRide(db, input, now) {
     }
     notifyWaitlist(ride, config, platform, now, texts, p);
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     await rememberRide(tx, ride, activeRiders, p);
     saveConfig(tx, config, p, texts.length ? platform : null);
     return { ok: true, ride: pub, texts: texts };
@@ -1124,7 +1168,7 @@ async function releaseRide(tx, ride, now, outbox, config, systemText, admin, p, 
       const outPub = await tx.get(p.ridePublic(outRide.rideId));
       if (outPub) {
         outPub.returnRideId = "";
-        tx.set(p.ridePublic(outRide.rideId), outPub);
+        tx.set(p.ridePublic(outRide.rideId), sealPublic(outPub));
       }
     }
   }
@@ -1137,7 +1181,7 @@ async function releaseRide(tx, ride, now, outbox, config, systemText, admin, p, 
   pub.messages = arr(pub.messages).concat([core.systemMessage(systemText, now, arr(pub.messages).length + 1)]);
   pub.updatedAt = now;
   tx.set(p.ridePrivate(ride.rideId), ride);
-  tx.set(p.ridePublic(ride.rideId), pub);
+  tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
   await rememberRide(tx, ride, [], p);
   saveConfig(tx, config, p, outbox.length ? platform : null);
 }
@@ -1203,7 +1247,7 @@ function postMessage(db, input, now) {
         queueText(texts, targets[i], noteBody, "CARPOOL_MESSAGE");
       }
     }
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     saveConfig(tx, config, p, texts.length ? platform : null);
     return { ok: true, texts: texts };
   }).then(function (result) {
@@ -1235,7 +1279,7 @@ function ackRider(db, input, now) {
     });
     if (!found) return { ok: false, error: GENERIC_LINK };
     pub.updatedAt = clock;
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     return { ok: true, driverSeenAt: nextSeen };
   });
 }
@@ -1360,7 +1404,7 @@ function reviewRide(db, email, input, now) {
       }
     } else return { ok: false, error: "Enter a decision." };
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     await rememberRide(tx, ride, [], p);
     saveConfig(tx, config, p, texts.length ? platform : null);
     return { ok: true, texts: texts };
@@ -1636,7 +1680,7 @@ async function completeDueGroup(tx, p, now, texts, platform) {
         item.pub.messages = arr(item.pub.messages).concat([core.systemMessage(expireMsg, now, arr(item.pub.messages).length + 1)]);
       }
       item.pub.updatedAt = now;
-      tx.set(p.ridePublic(item.ride.rideId), item.pub);
+      tx.set(p.ridePublic(item.ride.rideId), sealPublic(item.pub));
     }
     tx.set(p.ridePrivate(item.ride.rideId), item.ride);
   });
@@ -2410,7 +2454,7 @@ function postRideRequest(db, input, now, rng) {
     phone.postsToday = today + 1;
     phone.updatedAt = now;
     tx.set(p.ridePrivate(rideId), ride);
-    tx.set(p.ridePublic(rideId), pub);
+    tx.set(p.ridePublic(rideId), sealPublic(pub));
     tx.set(p.phone(fields.phone), phone);
     if (idemKey) {
       tx.set(p.limit("req_" + idemKey), { rideId: rideId, reservationId: reservationId, secret: secret, status: status, expiresAt: now + core.IDEMPOTENCY_MS });
@@ -2499,7 +2543,7 @@ function claimRideRequest(db, input, now, rng) {
     ride.updatedAt = now;
     const prevPub = await tx.get(p.ridePublic(ride.rideId)) || { messages: [] };
     const msgs = arr(prevPub.messages).concat([core.systemMessage(fields.name + " offered to drive this trip.", now, arr(prevPub.messages).length + 1)]);
-    const pub = core.publicRide(ride, [{ reservationId: resId, name: resRow.name, seats: resRow.seats, dropoff: resRow.dropoff, driverSeenAt: now, status: "active" }], msgs);
+    const pub = core.publicRide(ride, [{ reservationId: resId, seats: resRow.seats, driverSeenAt: now, status: "active" }], msgs);
     pub.updatedAt = now;
     const reqPhone = await tx.get(p.phone(ride.requesterPhoneE164)) || { postsDay: core.utcDay(now), postsToday: 0, activeReservations: 0 };
     reqPhone.activeReservations = core.activeReservations(reqPhone) + 1;
@@ -2519,7 +2563,7 @@ function claimRideRequest(db, input, now, rng) {
     }
     tx.set(resKey, resRow);
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), pub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
     tx.set(p.phone(ride.requesterPhoneE164), reqPhone);
     await touchAudience(tx, fields.phone, fields.name, "driver", now, p);
     await rememberRide(tx, ride, [resRow], p);
@@ -2552,7 +2596,7 @@ function cancelRideRequest(db, input, now) {
     prevPub.updatedAt = now;
     prevPub.messages = arr(prevPub.messages).concat([core.systemMessage("Ride request cancelled.", now, arr(prevPub.messages).length + 1)]);
     tx.set(p.ridePrivate(ride.rideId), ride);
-    tx.set(p.ridePublic(ride.rideId), prevPub);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(prevPub));
     await rememberRide(tx, ride, [], p);
     return { ok: true, ride: prevPub };
   });
@@ -2642,7 +2686,7 @@ function postRecurringRides(db, input, now, rng) {
       const pub = core.publicRide(ride, [], [core.systemMessage("Trip posted.", clock, 1)]);
       pub.updatedAt = clock;
       tx.set(p.ridePrivate(rideId), ride);
-      tx.set(p.ridePublic(rideId), pub);
+      tx.set(p.ridePublic(rideId), sealPublic(pub));
       indexRides.push({
         rideId: rideId,
         kind: "offer",
@@ -2776,7 +2820,7 @@ function cancelSeries(db, input, now) {
         }
       });
       tx.set(p.ridePrivate(t.ride.rideId), t.ride);
-      tx.set(p.ridePublic(t.ride.rideId), t.pub);
+      tx.set(p.ridePublic(t.ride.rideId), sealPublic(t.pub));
     });
     Object.keys(phoneDocs).forEach(function (ph) { tx.set(p.phone(ph), phoneDocs[ph]); });
     Object.keys(riderPhones).forEach(function (ph) {
@@ -2795,6 +2839,76 @@ function cancelSeries(db, input, now) {
     return { ok: true, cancelledCount: targets.length, texts: texts };
   }).then(function (result) {
     return withOutbox(result, result.texts, gidOf(input));
+  });
+}
+
+function rideRoster(db, input) {
+  const rideId = input && input.rideId;
+  if (!rideId || !input.secret) return Promise.resolve({ ok: false, error: GENERIC_LINK });
+  return db.runTransaction(async function (tx) {
+    const p = pathsFor(gidOf(input));
+    const ride = await tx.get(p.ridePrivate(rideId));
+    if (!ride) return { ok: false, error: GENERIC_LINK };
+    const pub = await tx.get(p.ridePublic(ride.rideId)) || {};
+    const seen = {};
+    arr(pub.riders).forEach(function (row) {
+      if (row && row.reservationId) seen[row.reservationId] = row.driverSeenAt || 0;
+    });
+    const keys = arr(ride.activeReservationDocIds);
+    const loaded = [];
+    for (let i = 0; i < keys.length; i++) {
+      const row = await tx.get(keys[i]);
+      if (row && row.status === "active") loaded.push(row);
+    }
+    function view(row) {
+      return {
+        reservationId: row.reservationId,
+        name: row.name || "Passenger",
+        seats: Number(row.seats) || 1,
+        dropoff: row.dropoff || "",
+        driverSeenAt: seen[row.reservationId] || 0,
+        status: "active"
+      };
+    }
+    if (assertSecret(input.secret, ride.driverTokenHash)) {
+      return { ok: true, role: "driver", riders: loaded.map(view) };
+    }
+    const mine = [];
+    for (let i = 0; i < loaded.length; i++) {
+      if (assertSecret(input.secret, loaded[i].tokenHash)) mine.push(view(loaded[i]));
+    }
+    if (!mine.length) return { ok: false, error: GENERIC_LINK };
+    return { ok: true, role: "rider", riders: mine };
+  });
+}
+
+function scrubStoredPublicRiders(db) {
+  return db.runTransaction(async function (tx) {
+    const groups = [{ groupId: "default" }];
+    const gi = await tx.get("carpool_platform/groups_index") || { groups: [] };
+    arr(gi.groups).forEach(function (group) {
+      if (group && group.groupId) groups.push(group);
+    });
+    const pending = [];
+    for (let g = 0; g < groups.length; g++) {
+      const p = pathsFor(groups[g].groupId);
+      const index = await tx.get(p.broadcastIndex) || { rides: [] };
+      const rides = arr(index.rides);
+      for (let i = 0; i < rides.length; i++) {
+        const id = rides[i] && rides[i].rideId;
+        if (!id) continue;
+        pending.push({ path: p, id: id, pub: await tx.get(p.ridePublic(id)) });
+      }
+    }
+    let changed = 0;
+    for (let i = 0; i < pending.length; i++) {
+      const item = pending[i];
+      if (!needsPublicSeal(item.pub)) continue;
+      sealPublic(item.pub);
+      tx.set(item.path.ridePublic(item.id), item.pub);
+      changed += 1;
+    }
+    return { ok: true, changed: changed };
   });
 }
 
@@ -2818,6 +2932,8 @@ module.exports = {
   editRide: editRide,
   completeTrip: completeTrip,
   ackRider: ackRider,
+  rideRoster: rideRoster,
+  scrubStoredPublicRiders: scrubStoredPublicRiders,
   postMessage: postMessage,
   sendManageLink: sendManageLink,
   reviewRide: reviewRide,

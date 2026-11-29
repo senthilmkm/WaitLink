@@ -147,6 +147,10 @@
         "function": { "functionId": "carpoolAckRider", "region": "us-central1" }
       },
       {
+        "source": "/api/carpoolRideRoster",
+        "function": { "functionId": "carpoolRideRoster", "region": "us-central1" }
+      },
+      {
         "source": "/api/carpoolSendManageLink",
         "function": { "functionId": "carpoolSendManageLink", "region": "us-central1" }
       },

@@ -119,7 +119,23 @@ async function run() {
     assert.strictEqual(pub.seatsLeft, 0);
     assert.strictEqual(pub.riders.length, 2);
     assert.strictEqual(pub.riders[1].seats, 2);
-    assert.strictEqual(pub.riders[1].dropoff, "University City");
+    assert.ok(!pub.riders[1].name);
+    assert.ok(!pub.riders[1].dropoff);
+    assert.ok(pub.messages.some(function (message) { return message.text === "2 seats were reserved."; }));
+    assert.ok(!pub.messages.some(function (message) { return /Pat Family|Sam Rider/.test(message.text || ""); }));
+    const asDriver = await handlers.call(db, "carpoolRideRoster", { rideId: rideId, secret: driverSecret }, null, NOW + 2100);
+    assert.strictEqual(asDriver.ok, true);
+    assert.strictEqual(asDriver.role, "driver");
+    assert.strictEqual(asDriver.riders.length, 2);
+    assert.strictEqual(asDriver.riders[1].name, "Pat Family");
+    assert.strictEqual(asDriver.riders[1].dropoff, "University City");
+    const asRider = await handlers.call(db, "carpoolRideRoster", { rideId: rideId, secret: rider1Secret }, null, NOW + 2100);
+    assert.strictEqual(asRider.ok, true);
+    assert.strictEqual(asRider.role, "rider");
+    assert.strictEqual(asRider.riders.length, 1);
+    assert.strictEqual(asRider.riders[0].name, "Sam Rider");
+    const asStranger = await handlers.call(db, "carpoolRideRoster", { rideId: rideId, secret: "nope" }, null, NOW + 2100);
+    assert.strictEqual(asStranger.ok, false);
 
     // Rider 2 decreases seats (2 -> 1), then increases (1 -> 2), and cannot exceed remaining seats
     const dec = await handlers.call(db, "carpoolUpdateSeat", { rideId: rideId, secret: rider2Secret, seats: 1 }, null, NOW + 2200);
@@ -141,7 +157,8 @@ async function run() {
     const pub = db.snapshot()["carpool_public/rides/" + rideId];
     assert.strictEqual(pub.seatsLeft, 2);
     assert.strictEqual(pub.riders.length, 1);
-    assert.strictEqual(pub.riders[0].name, "Sam Rider");
+    assert.ok(!pub.riders[0].name);
+    assert.ok(pub.messages.some(function (message) { return message.text === "A passenger cancelled."; }));
   });
 
   await check("4. Message to Passengers (Driver): texts only active riders", async function () {

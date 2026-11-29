@@ -539,10 +539,74 @@
       try { return core.formatWhen(ride.departAt, ride.timeZone || "UTC"); } catch (err) { return ""; }
     }
 
+    function rosterStamp(ride, role) {
+      return role + "|" + ((ride && ride.riders) || []).map(function (row) {
+        return (row.reservationId || "") + ":" + (row.seats || 1) + ":" + (row.driverSeenAt || 0) + ":" + (row.status || "");
+      }).join("|");
+    }
+
+    function refreshRoster(ride, allowDraw) {
+      if (!cloud || !cloud.rideRoster || !ride || !ride.rideId) return;
+      const role = cloud.roleFor ? cloud.roleFor(ride) : "";
+      let secret = "";
+      if (role === "driver" && cloud.tripSecret) secret = cloud.tripSecret(ride.rideId);
+      else if (role === "rider" && cloud.seatSecretFor) secret = cloud.seatSecretFor(ride);
+      if (!secret) return;
+      const stamp = rosterStamp(ride, role);
+      if (state.rosterRideId === ride.rideId && state.rosterStamp === stamp && state.roster) return;
+      const requested = ride.rideId;
+      state.rosterStamp = stamp;
+      cloud.rideRoster(requested, secret).then(function (res) {
+        if (!state.ride || state.ride.rideId !== requested) return;
+        if (!res || res.ok === false) {
+          if (state.rosterStamp === stamp) state.rosterStamp = "";
+          return;
+        }
+        state.roster = res.riders || [];
+        state.rosterRole = res.role || "";
+        state.rosterRideId = requested;
+        if (allowDraw) draw();
+      }, function () {
+        if (state.rosterStamp === stamp) state.rosterStamp = "";
+      });
+    }
+
+    function displayRiders(ride, role) {
+      const active = ((ride && ride.riders) || []).filter(function (row) { return row && row.status !== "cancelled"; });
+      if (role === "driver" && state.rosterRideId === ride.rideId && state.rosterRole === "driver" && state.roster) return state.roster;
+      if (role === "rider" && state.rosterRideId === ride.rideId && state.rosterRole === "rider" && state.roster) return state.roster;
+      if (role === "rider") {
+        const mine = cloud && cloud.seatInfoFor ? cloud.seatInfoFor(ride) : null;
+        return mine ? [mine] : [];
+      }
+      if (role === "driver") return active;
+      return active.map(function (row) {
+        return { reservationId: row.reservationId, seats: row.seats || 1, driverSeenAt: row.driverSeenAt || 0, status: row.status || "active", name: "", dropoff: "" };
+      });
+    }
+
+    function publicUpdateText(text) {
+      let next = String(text || "");
+      next = next.replace(/^.+ reserved (\d+) seats\.$/, "$1 seats were reserved.");
+      next = next.replace(/^.+ reserved a seat\.$/, "A seat was reserved.");
+      next = next.replace(/^.+ updated to (\d+ seats?)\.$/, "A passenger updated to $1.");
+      next = next.replace(/^.+ removed by driver \((.+)\)$/, "A passenger was removed by driver ($1).");
+      next = next.replace(/^.+ updated to (\d+ seats?) by driver \((.+)\)$/, "A passenger was updated to $1 by driver ($2).");
+      const cancelled = /^(.+) cancelled\.$/.exec(next);
+      if (cancelled && cancelled[1] !== "Trip" && cancelled[1] !== "Ride request" && cancelled[1] !== "Request" && cancelled[1] !== "A passenger") {
+        next = "A passenger cancelled.";
+      }
+      return next;
+    }
+
     function openRide(rideId) {
       if (!cloud || !rideId) return;
       stopRide();
       updatesOpen = false;
+      state.roster = null;
+      state.rosterRole = "";
+      state.rosterRideId = "";
+      state.rosterStamp = "";
       stopRide = cloud.watchRide(rideId, function (ride) {
         const kept = state.rides || [];
         if (!ride) {
@@ -557,6 +621,7 @@
             when: whenOf(ride),
             link: cloud.publicRideUrl(ride.rideId)
           });
+          refreshRoster(ride, false);
           return;
         } else {
           const prevNotice = state.notice;
@@ -573,6 +638,7 @@
           });
         }
         draw();
+        if (ride) refreshRoster(ride, true);
       }) || function () { };
     }
 
@@ -785,6 +851,12 @@
                 link: state.link,
                 notice: chosenKeep > 0 ? "Passenger seats updated." : "Passenger removed."
               });
+              if (state.roster && removeTarget && removeTarget.reservationId) {
+                state.roster = state.roster.map(function (row) {
+                  if (row.reservationId === removeTarget.reservationId && chosenKeep > 0) return Object.assign({}, row, { seats: chosenKeep });
+                  return row;
+                }).filter(function (row) { return chosenKeep > 0 || row.reservationId !== removeTarget.reservationId; });
+              }
             }
             else if (action === "cancel-trip") state = Object.assign({}, state, { status: "cancelled", notice: "This trip was cancelled.", link: "" });
             else state = Object.assign({}, state, { mode: "ride", role: "", notice: "Seat cancelled.", reserveOpen: false });
@@ -1013,7 +1085,7 @@
       sheet.setAttribute("aria-modal", "true");
       const ride = state.ride || {};
       const departed = !!(ride.departAt && Date.now() >= ride.departAt);
-      const riders = ride.riders || [];
+      const riders = (state.rosterRideId === ride.rideId && state.rosterRole === "driver" && state.roster) ? state.roster : (ride.riders || []);
       if (state.driverSheet === "passengers-add") {
         const draft = state.reserveDraft || {};
         const maxAdd = Math.max(1, Math.min(6, Number(ride.seatsLeft) || 1));
@@ -1093,6 +1165,13 @@
                 link: state.link,
                 notice: "Passenger added."
               });
+              if (result.reservationId) {
+                const added = { reservationId: result.reservationId, name: values.name, seats: bookedSeats, dropoff: values.dropoff || "", driverSeenAt: Date.now(), status: "active" };
+                const roster = state.roster || [];
+                if (!roster.some(function (row) { return row.reservationId === added.reservationId; })) state.roster = roster.concat([added]);
+                state.rosterRole = "driver";
+                state.rosterRideId = updatedRide.rideId;
+              }
             }
             draw();
           }, function () {
@@ -1877,15 +1956,16 @@
       if (ride.riders && ride.riders.length) {
         const totalReserved = ride.riders.reduce(function (sum, r) { return sum + (Number(r.seats) || 1); }, 0);
         secPeople.appendChild(el(doc, "div", "section-lbl", "Passengers (" + totalReserved + ")"));
+        const shownRiders = displayRiders(ride, current.role);
         if (current.role === "driver") {
-          const unseenCount = ride.riders.filter(function (r) { return !r.driverSeenAt; }).length;
+          const unseenCount = shownRiders.filter(function (r) { return !r.driverSeenAt; }).length;
           if (unseenCount > 0) {
             const note = el(doc, "p", "hint", unseenCount === 1 ? "1 new passenger — tap Confirm so they know you saw their seat." : unseenCount + " new passengers — tap Confirm so they know you saw their seats.");
             note.style.cssText = "margin:0 0 8px;font-size:12.5px;color:#92400e;";
             secPeople.appendChild(note);
           }
         }
-        ride.riders.forEach(function (rider) {
+        shownRiders.forEach(function (rider) {
           const seatSuffix = rider.seats > 1 ? " (" + rider.seats + " seats)" : "";
           const dropSuffix = rider.dropoff ? " · Drop off: " + rider.dropoff : "";
           const rName = rider.name || "Passenger";
@@ -1917,7 +1997,8 @@
         if (updatesOpen) {
           ride.messages.forEach(function (message) {
             const who = message.authorName || "";
-            secChat.appendChild(el(doc, "div", "msg-row", (who ? who + ": " : "") + (message.text || "")));
+            const text = (message.kind === "system" || message.authorRole === "system") ? publicUpdateText(message.text) : (message.text || "");
+            secChat.appendChild(el(doc, "div", "msg-row", (who ? who + ": " : "") + text));
           });
         }
       }
@@ -3189,6 +3270,18 @@
                     smsNote: result.textSent === false ? (result.error || "Seat saved on this browser. Text could not be sent right now.") : "",
                     notice: wasDriver ? "Passenger added." : (result.returnBooking ? "You have seats on both trips." : (bookedSeats === 1 ? "You have a seat." : "You have " + bookedSeats + " seats."))
                   });
+                  if (result.reservationId) {
+                    const added = { reservationId: result.reservationId, name: values.name, seats: bookedSeats, dropoff: values.dropoff || "", driverSeenAt: wasDriver ? Date.now() : 0, status: "active" };
+                    if (wasDriver) {
+                      const roster = state.roster || [];
+                      if (!roster.some(function (row) { return row.reservationId === added.reservationId; })) state.roster = roster.concat([added]);
+                      state.rosterRole = "driver";
+                    } else {
+                      state.roster = [added];
+                      state.rosterRole = "rider";
+                    }
+                    state.rosterRideId = ride.rideId;
+                  }
                 }
                 draw();
               }, function () {

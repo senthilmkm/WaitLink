@@ -118,6 +118,7 @@ exports.carpoolCancelTrip = guestCall("carpoolCancelTrip");
 exports.carpoolEditRide = guestCall("carpoolEditRide");
 exports.carpoolCompleteTrip = guestCall("carpoolCompleteTrip");
 exports.carpoolAckRider = guestCall("carpoolAckRider");
+exports.carpoolRideRoster = guestCall("carpoolRideRoster");
 exports.carpoolSendManageLink = guestCall("carpoolSendManageLink");
 exports.carpoolPostMessage = guestCall("carpoolPostMessage");
 exports.carpoolListPending = staffCall("carpoolListPending");
@@ -137,6 +138,11 @@ exports.carpoolCompleteTrips = onSchedule("every 5 minutes", async function () {
   const db = database();
   const result = await handlers.call(db, "carpoolCompleteTrips", {}, null, Date.now());
   await deliver(db, result);
+  try {
+    await handlers.call(db, "carpoolScrubPublicRiders", {}, null, Date.now());
+  } catch (err) {
+    logger.error("carpool scrub public riders failed", { message: err && err.message });
+  }
   return result;
 });
 exports.carpoolRetainTrips = onSchedule("every 24 hours", function () {
