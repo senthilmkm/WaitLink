@@ -122,6 +122,7 @@ exports.carpoolRideRoster = guestCall("carpoolRideRoster");
 exports.carpoolSendManageLink = guestCall("carpoolSendManageLink");
 exports.carpoolPostMessage = guestCall("carpoolPostMessage");
 exports.carpoolSuggestAddress = guestCall("carpoolSuggestAddress");
+exports.carpoolMeasureRoute = guestCall("carpoolMeasureRoute");
 exports.carpoolListPending = staffCall("carpoolListPending");
 exports.carpoolReviewRide = staffCall("carpoolReviewRide");
 exports.carpoolAdminCancelTrip = staffCall("carpoolAdminCancelTrip");

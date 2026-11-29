@@ -546,6 +546,11 @@
               <td>Riders know trip length upfront; messaging stays open throughout long 3–4+ hour drives.</td>
             </tr>
             <tr>
+              <td><strong>Address Suggestions</strong></td>
+              <td>When <strong>Address validation</strong> is on, From and To show up to 5 US/Canada suggestions after a short pause. The same boxes are used on <em>I'm driving</em>, <em>I need a ride</em>, <strong>Edit trip</strong>, and <strong>Post return trip</strong>. A tap fills the box. Keeping the typed text still posts, including a landmark such as "north parking lot." When <strong>Trip distance</strong> is also on, both taps show a quiet line under To, such as <strong>About 12 mi</strong>. Changing either box hides it.</td>
+              <td>Drivers and riders see the distance before they post. The opened trip shows the same miles next to the time estimate. The ride list does not. A typed place, a failed lookup, or either switch off still posts, with no distance line.</td>
+            </tr>
+            <tr>
               <td><strong>Multi-Seat (Family) Booking</strong></td>
               <td>Riders can reserve <strong>1 to 6 seats</strong> (up to remaining seats) in a single booking and adjust seat count anytime before departure.</td>
               <td>Families &amp; groups — reserve 3 seats together under one phone number and update if plans change.</td>
@@ -650,6 +655,8 @@
               <td>
                 <ul class="clean">
                   <li>Enter name, phone (auto-remembered after first use), From, To, date/time (or 1-tap <strong>Today / Tomorrow / In 30m / 1h / 2h</strong> presets), seats (1–6), <strong>Estimated duration</strong> (30m–15h via 30m stepper), optional <strong>Ride cost per seat ($)</strong>, and optional note.</li>
+                  <li>When <strong>Address validation</strong> is on, pause after 5 characters in From or To. Up to 5 suggestions appear. Tap one, or leave your own words. Nothing in the list is required.</li>
+                  <li>When <strong>Trip distance</strong> is also on, tapping a suggestion for both From and To shows a quiet <strong>About 12 mi</strong> under To. Swap keeps that distance. The opened trip shows it beside the time estimate. The ride list does not.</li>
                   <li>Tap <strong>Post ride</strong> (spinner shown while saving).</li>
                   <li>On <em>Trip posted</em> screen: tap <strong>📋 Copy</strong> next to URL or the primary <strong>Share on WhatsApp</strong> button.</li>
                 </ul>
@@ -719,7 +726,7 @@
               <td>
                 <ul class="clean">
                   <li>Tap <strong>Post a ride</strong> → choose <strong>Step 1 · 🙋 I need a ride</strong> (neither option is pre-selected so every post is intentional).</li>
-                  <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note.</li>
+                  <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note. From and To use the same address suggestions as a driver post. When <strong>Trip distance</strong> is on, both taps show the same quiet distance under To.</li>
                   <li>Confirmation screen &amp; request details include a shareable link with inline <strong>📋</strong> copy icon, <strong>Share on WhatsApp</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>.</li>
                   <li>Once a driver taps <strong>🚗 I can drive</strong>, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat.</li>
                 </ul>
@@ -845,7 +852,7 @@
               <td>
                 <ul class="clean">
                   <li>Tap <strong>Post a ride</strong> → choose <strong>Step 1 · 🙋 I need a ride</strong> (neither option is pre-selected so every post is intentional).</li>
-                  <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note.</li>
+                  <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note. From and To use the same address suggestions as a driver post. When <strong>Trip distance</strong> is on, both taps show the same quiet distance under To.</li>
                   <li>Confirmation screen &amp; request details include a shareable link with inline <strong>📋</strong> copy icon, <strong>Share on WhatsApp</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>.</li>
                   <li>Once a driver taps <strong>🚗 I can drive</strong>, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat.</li>
                 </ul>
@@ -971,7 +978,8 @@
               <td>
                 <ul class="clean">
                   <li><strong>Organizers:</strong> Sign in with Google on <code>jumpin-admin.html?tab=groups</code> (or click <strong>My Groups</strong> in the console header), click <strong>+ New Group</strong>, enter group name, slug (<code>?g=&lt;slug&gt;</code>), and required US/Canada phone, then click <strong>Copy Link</strong> / <strong>Copy Board Link</strong> once approved.</li>
-                  <li><strong>Platform Admin:</strong> Approve, <strong>Suspend</strong>, <strong>Resume</strong>, reject, or delete non-default groups (with clear confirmation popups), monitor platform-wide SMS usage, manage <strong>Platform Settings</strong> (<strong>Platform is open = No</strong> hides all rides/buttons and shows only the Maintenance Mode screen, Home Banner Message, Daily SMS Cap, Auto-Complete &amp; Auto-Cleanup schedules), and toggle <strong>Feature Config</strong> switches (<strong>JumpIn Home Page iOS Theme</strong>, <strong>Broadcast SMS</strong>, &amp; <strong>Need a Ride (Rider Requests)</strong>).</li>
+                  <li><strong>Platform Admin:</strong> Approve, <strong>Suspend</strong>, <strong>Resume</strong>, reject, or delete non-default groups (with clear confirmation popups), monitor platform-wide SMS usage, manage <strong>Platform Settings</strong> (<strong>Platform is open = No</strong> hides all rides/buttons and shows only the Maintenance Mode screen, Home Banner Message, Daily SMS Cap, Auto-Complete &amp; Auto-Cleanup schedules, and the <strong>Mapbox token</strong>), and toggle <strong>Feature Config</strong> switches (<strong>JumpIn Home Page iOS Theme</strong>, <strong>Broadcast SMS</strong>, <strong>Need a Ride (Rider Requests)</strong>, <strong>Address validation</strong>, and <strong>Trip distance</strong>).</li>
+                  <li><strong>Address validation:</strong> Paste a Mapbox token that starts with <code>pk.</code> or <code>sk.</code> on <strong>Platform Settings</strong>. Leave that box blank to keep the saved token. Turn suggestions on or off with <strong>Address validation</strong> on <strong>Feature Config</strong>. <strong>Trip distance</strong> appears under it only while Address validation is on. Turning Address validation off hides Trip distance and turns it off. The public page receives the on/off switches only, never the token.</li>
                 </ul>
               </td>
               <td>
@@ -980,6 +988,18 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="callout info">
+        <div>
+          <strong>Address suggestions use the Mapbox Search Box API, suggest only, until Trip distance is on.</strong>
+          The public page calls <code>carpoolSuggestAddress</code>. The server reads the saved token and requests <code>https://api.mapbox.com/search/searchbox/v1/suggest</code>.
+          Suggestions are in English, limited to 5, limited to the US and Canada, and limited to addresses and streets. A lookup starts after 5 characters and a short pause.
+          When <strong>Trip distance</strong> is on, choosing both suggestions calls retrieve once for each end, then the Directions API once. The server signs that distance. Saving the ride reuses the signature and does not call Mapbox again. A weekly series copies the same miles. A return trip of the same two places, swapped, reuses them. Map points and Mapbox ids are not saved.
+          The token is stored apart from the other platform settings, so the trip-closer and text-count updates cannot erase it. Group admins never see the token.
+          If a switch is off, the token is missing, Mapbox rejects the token, or Mapbox is down, From and To stay usable and the ride still posts. Any From or To from 2 to 80 characters is accepted. No distance line appears.
+          Usage appears on the <a href="https://console.mapbox.com/account/statistics/">Mapbox Statistics</a> page as <strong>Search Box</strong> and, when Trip distance is on, <strong>Directions</strong>. New lookups can take up to 24 hours to show. Dates there are UTC.
+        </div>
       </div>
 
       <div class="callout">

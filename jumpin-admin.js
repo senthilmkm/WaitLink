@@ -666,6 +666,12 @@
       function getToggleState(btn) {
         return !!(btn && btn.getAttribute && btn.getAttribute("aria-checked") === "true");
       }
+      function syncDistanceRow() {
+        const row = page.getElementById("jumpin-feat-distance-row");
+        const addressOn = getToggleState(page.getElementById("jumpin-feat-address"));
+        if (row) row.hidden = !addressOn;
+        if (!addressOn) setToggleState(page.getElementById("jumpin-feat-distance"), false);
+      }
       function setCreateGroupOpen(open) {
         const cSec = page.getElementById("jumpin-create-group-section");
         const newBtn = page.getElementById("jumpin-new-group-btn");
@@ -759,6 +765,8 @@
           setToggleState(fBroadcast, groupsData.platform.broadcastSmsEnabled !== false);
           setToggleState(fNeedRide, !!groupsData.platform.needARideEnabled);
           setToggleState(fAddress, !!groupsData.platform.addressValidationEnabled);
+          setToggleState(page.getElementById("jumpin-feat-distance"), !!groupsData.platform.addressValidationEnabled && !!groupsData.platform.routeDistanceEnabled);
+          syncDistanceRow();
           if (pMapbox) pMapbox.value = groupsData.platform.mapboxToken || "";
         }
         if (groupSelect) {
@@ -1297,10 +1305,12 @@
           paint();
         }
       });
-      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride", "jumpin-feat-address"].forEach(function (id) {
+      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride", "jumpin-feat-address", "jumpin-feat-distance"].forEach(function (id) {
         const sw = page.getElementById(id);
         if (sw) sw.addEventListener("click", function () { setToggleState(sw, !getToggleState(sw)); });
       });
+      const addressSwitch = page.getElementById("jumpin-feat-address");
+      if (addressSwitch) addressSwitch.addEventListener("click", syncDistanceRow);
       const featSave = page.getElementById("jumpin-feat-save");
       if (featSave && api && api.savePlatformConfig) featSave.addEventListener("click", function () {
         const fIos = page.getElementById("jumpin-feat-ios");
@@ -1314,7 +1324,8 @@
             iosThemeEnabled: getToggleState(fIos),
             broadcastSmsEnabled: getToggleState(fBroadcast),
             needARideEnabled: getToggleState(fNeedRide),
-            addressValidationEnabled: getToggleState(fAddress)
+            addressValidationEnabled: getToggleState(fAddress),
+            routeDistanceEnabled: getToggleState(fAddress) && getToggleState(page.getElementById("jumpin-feat-distance"))
           }).then(function (res) {
             if (!res || res.ok === false) {
               const msg = (res && res.error) || "Could not save feature config.";

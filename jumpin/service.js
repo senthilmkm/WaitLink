@@ -3,6 +3,7 @@
  * fn receives { get, set, del } and must be retried by the db on conflict.
  */
 const core = require("./core.js");
+const crypto = require("crypto");
 
 /* c8 ignore next 6 */
 let localSecrets = {};
@@ -167,6 +168,7 @@ async function loadPlatformConfig(tx, now) {
     retainTripsIntervalHours: retainInterval,
     lastRetainRunAt: Number(stored.lastRetainRunAt) || 0,
     addressValidationEnabled: stored.addressValidationEnabled === true,
+    routeDistanceEnabled: stored.addressValidationEnabled === true && stored.routeDistanceEnabled === true,
     mapboxToken: cleanMapboxToken(stored.mapboxToken)
   };
 }
@@ -175,6 +177,83 @@ function cleanMapboxToken(raw) {
   const text = String(raw || "").trim();
   if (!text || text.length > 256 || !/^(pk|sk)\./.test(text)) return "";
   return text;
+}
+
+function addressSettings(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const enabled = raw.addressValidationEnabled === true;
+  return {
+    addressValidationEnabled: enabled,
+    routeDistanceEnabled: enabled && raw.routeDistanceEnabled === true,
+    mapboxToken: cleanMapboxToken(raw.mapboxToken)
+  };
+}
+
+function addressGate(storedSettings, platform) {
+  const dedicated = addressSettings(storedSettings);
+  const enabled = dedicated ? dedicated.addressValidationEnabled : !!(platform && platform.addressValidationEnabled);
+  const distance = dedicated ? dedicated.routeDistanceEnabled : !!(platform && platform.routeDistanceEnabled);
+  return {
+    enabled: enabled,
+    distance: enabled && distance,
+    token: (dedicated && dedicated.mapboxToken) || (platform && platform.mapboxToken) || ""
+  };
+}
+
+const DISTANCE_PROOF_MS = 2 * 60 * 60 * 1000;
+const MAX_DISTANCE_METERS = 5000000;
+
+function positiveMeters(raw) {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_DISTANCE_METERS) return 0;
+  return n;
+}
+
+function cleanMapboxId(raw) {
+  const id = String(raw || "").trim();
+  if (!/^[A-Za-z0-9._~-]{8,256}$/.test(id)) return "";
+  return id;
+}
+
+function signDistance(token, from, to, meters, exp) {
+  const body = ["v1", core.collapse(from), core.collapse(to), String(meters), String(exp)].join("\n");
+  return crypto.createHmac("sha256", token).update(body).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function distanceProof(token, from, to, meters, exp) {
+  return String(exp) + "." + String(meters) + "." + signDistance(token, from, to, meters, exp);
+}
+
+function acceptedDistance(gate, from, to, proof, now) {
+  if (!gate || gate.enabled !== true || gate.distance !== true || !gate.token) return 0;
+  const text = String(proof || "");
+  if (!text || text.length > 200) return 0;
+  const first = text.indexOf(".");
+  const second = first === -1 ? -1 : text.indexOf(".", first + 1);
+  if (first < 1 || second < 0) return 0;
+  const exp = Number(text.slice(0, first));
+  const meters = positiveMeters(text.slice(first + 1, second));
+  const mac = text.slice(second + 1);
+  const clock = Number(now) || Date.now();
+  if (!meters || !Number.isFinite(exp) || exp <= clock || exp > clock + DISTANCE_PROOF_MS + 60000) return 0;
+  const fromText = core.collapse(from);
+  const toText = core.collapse(to);
+  if (!fromText || !toText || fromText === toText) return 0;
+  const direct = signDistance(gate.token, fromText, toText, meters, exp);
+  const swapped = signDistance(gate.token, toText, fromText, meters, exp);
+  if (core.timingSafeEqual(mac, direct) || core.timingSafeEqual(mac, swapped)) return meters;
+  return 0;
+}
+
+function borrowedDistance(ride, from, to) {
+  const meters = positiveMeters(ride && ride.distanceMeters);
+  if (!meters) return 0;
+  const a = core.collapse(from);
+  const b = core.collapse(to);
+  const left = core.collapse(ride.from);
+  const right = core.collapse(ride.to);
+  if ((a === left && b === right) || (a === right && b === left)) return meters;
+  return 0;
 }
 
 function canSendBoth(config, platform, now) {
@@ -372,6 +451,7 @@ function postRide(db, input, now, rng) {
     if (gErr) return { ok: false, error: gErr };
     const texts = freshTexts();
     const platform = await loadPlatformConfig(tx, now);
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
     if (!platform.platformEnabled) return { ok: false, error: platform.maintenanceMessage || "JumpIn is temporarily paused for maintenance." };
     const config = await loadConfig(tx, now, p);
     if (!config.enabled) return { ok: false, error: "JumpIn is not open yet." };
@@ -434,6 +514,8 @@ function postRide(db, input, now, rng) {
       }
       tx.set(p.ridePrivate(outRide.rideId), outRide);
     }
+    const meters = acceptedDistance(gate, fields.from, fields.to, input && input.distanceProof, now) || borrowedDistance(outRide, fields.from, fields.to);
+    if (meters) ride.distanceMeters = meters;
     const pub = core.publicRide(ride, [], [message]);
     pub.updatedAt = now;
     const sent = canSendBoth(config, platform, now);
@@ -1038,6 +1120,7 @@ function editRide(db, input, now) {
     if (gErr) return { ok: false, error: gErr };
     const texts = freshTexts();
     const platform = await loadPlatformConfig(tx, now);
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
     if (!platform.platformEnabled) return { ok: false, error: platform.maintenanceMessage || "JumpIn is temporarily paused for maintenance." };
     const config = await loadConfig(tx, now, p);
     const ride = await tx.get(p.ridePrivate(input.rideId));
@@ -1074,7 +1157,24 @@ function editRide(db, input, now) {
     const durationChanged = nextDuration !== prevDuration;
     const costChanged = nextCost !== prevCost;
     const pub = await tx.get(p.ridePublic(ride.rideId)) || core.publicRide(ride, [], []);
-    if (!routeChanged && !timeChanged && !seatsChanged && !noteChanged && !vehicleChanged && !durationChanged && !costChanged) return { ok: true, unchanged: true, ride: pub };
+    const existingMeters = positiveMeters(ride.distanceMeters);
+    const signedMeters = acceptedDistance(gate, nextFrom, nextTo, input && input.distanceProof, now);
+    const nextMeters = routeChanged ? signedMeters : (signedMeters || existingMeters);
+    const distanceChanged = nextMeters !== existingMeters;
+    if (!routeChanged && !timeChanged && !seatsChanged && !noteChanged && !vehicleChanged && !durationChanged && !costChanged && !distanceChanged) return { ok: true, unchanged: true, ride: pub };
+    const milesOnly = distanceChanged && !routeChanged && !timeChanged && !seatsChanged && !noteChanged && !vehicleChanged && !durationChanged && !costChanged;
+    if (milesOnly) {
+      if (nextMeters) {
+        ride.distanceMeters = nextMeters;
+        pub.distanceMeters = nextMeters;
+      } else {
+        delete ride.distanceMeters;
+        delete pub.distanceMeters;
+      }
+      tx.set(p.ridePrivate(ride.rideId), ride);
+      tx.set(p.ridePublic(ride.rideId), sealPublic(pub));
+      return { ok: true, ride: pub, texts: texts };
+    }
     const edits = Number(ride.editCount) || 0;
     if (edits >= 15) return { ok: false, error: "This trip reached the maximum number of edits (15)." };
     const changes = [];
@@ -1119,6 +1219,8 @@ function editRide(db, input, now) {
     ride.vehicle = fields.vehicle;
     ride.durationMinutes = nextDuration;
     ride.rideCost = nextCost;
+    if (nextMeters) ride.distanceMeters = nextMeters;
+    else delete ride.distanceMeters;
     ride.editCount = edits + 1;
     ride.updatedAt = now;
     pub.from = ride.from;
@@ -1130,6 +1232,8 @@ function editRide(db, input, now) {
     pub.vehicle = ride.vehicle;
     pub.durationMinutes = ride.durationMinutes;
     pub.rideCost = ride.rideCost;
+    if (nextMeters) pub.distanceMeters = nextMeters;
+    else delete pub.distanceMeters;
     pub.messages = arr(pub.messages).concat([core.systemMessage("Trip updated: " + changes.join(", ") + ".", now, arr(pub.messages).length + 1)]);
     pub.updatedAt = now;
     if (smsParts.length && activeRiders.length) {
@@ -2155,7 +2259,12 @@ function listGroups(db, email, now) {
     arr(gi.groups).forEach(function (g) {
       if (isSuper || arr(g.adminEmails).indexOf(caller) !== -1) list.push(g);
     });
-    const shown = Object.assign({}, platform);
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
+    const shown = Object.assign({}, platform, {
+      addressValidationEnabled: gate.enabled,
+      routeDistanceEnabled: gate.distance,
+      mapboxToken: gate.token
+    });
     if (!isSuper) delete shown.mapboxToken;
     return { ok: true, isSuperAdmin: isSuper, platform: shown, groups: list };
   });
@@ -2235,6 +2344,7 @@ function savePlatformConfig(db, email, input, now) {
   const clock = now || Date.now();
   return db.runTransaction(async function (tx) {
     const prev = await loadPlatformConfig(tx, clock);
+    const prevGate = addressGate(await tx.get("carpool_platform/mapbox"), prev);
     if (!isSuperAdminEmail(email, prev)) return { ok: false, error: "This page is not available." };
     const nextCap = body.platformDailySmsCap != null ? Math.max(0, Math.min(10000, Math.round(Number(body.platformDailySmsCap) || 0))) : prev.platformDailySmsCap;
     let nextMaxGroups = prev.maxGroupsPerAccount;
@@ -2249,8 +2359,10 @@ function savePlatformConfig(db, email, input, now) {
     const nextIos = body.iosThemeEnabled !== undefined ? body.iosThemeEnabled === true : prev.iosThemeEnabled;
     const nextBroadcastSms = body.broadcastSmsEnabled !== undefined ? body.broadcastSmsEnabled !== false : prev.broadcastSmsEnabled;
     const nextNeedARide = body.needARideEnabled !== undefined ? body.needARideEnabled === true : prev.needARideEnabled;
-    const nextAddress = body.addressValidationEnabled !== undefined ? body.addressValidationEnabled === true : prev.addressValidationEnabled;
-    let nextToken = prev.mapboxToken || "";
+    const nextAddress = body.addressValidationEnabled !== undefined ? body.addressValidationEnabled === true : prevGate.enabled;
+    let nextDistance = body.routeDistanceEnabled !== undefined ? body.routeDistanceEnabled === true : prevGate.distance;
+    if (!nextAddress) nextDistance = false;
+    let nextToken = prevGate.token || "";
     if (body.mapboxToken !== undefined && String(body.mapboxToken).trim()) {
       const cleaned = cleanMapboxToken(body.mapboxToken);
       if (!cleaned) return { ok: false, error: "Enter a Mapbox token that starts with pk. or sk." };
@@ -2301,14 +2413,21 @@ function savePlatformConfig(db, email, input, now) {
       retainTripsIntervalHours: nextRetainInterval,
       lastRetainRunAt: prev.lastRetainRunAt,
       addressValidationEnabled: nextAddress,
+      routeDistanceEnabled: nextDistance,
       mapboxToken: nextToken
     };
     tx.set("carpool_platform/config", next);
+    tx.set("carpool_platform/mapbox", {
+      addressValidationEnabled: nextAddress,
+      routeDistanceEnabled: nextDistance,
+      mapboxToken: nextToken
+    });
     tx.set("carpool_platform/public_notice", {
       platformEnabled: nextEnabled,
       iosThemeEnabled: nextIos,
       needARideEnabled: nextNeedARide,
       addressValidationEnabled: nextAddress,
+      routeDistanceEnabled: nextDistance,
       maintenanceMessage: nextBanner,
       updatedAt: clock
     });
@@ -2344,8 +2463,11 @@ function mapboxSuggest(token, query, sessionToken) {
     const out = [];
     rows.forEach(function (row) {
       const label = suggestionLabel(row);
+      const mapboxId = cleanMapboxId(row && row.mapbox_id);
       if (!label || out.some(function (item) { return item.label === label; })) return;
-      out.push({ label: label });
+      const item = { label: label };
+      if (mapboxId) item.mapboxId = mapboxId;
+      out.push(item);
     });
     return out.slice(0, 5);
   }).catch(function () { return []; });
@@ -2353,11 +2475,12 @@ function mapboxSuggest(token, query, sessionToken) {
 
 function suggestAddress(db, input, lookup) {
   const q = core.collapse(String((input && input.q) || "")).slice(0, 80);
-  if (q.length < 3) return Promise.resolve({ ok: true, suggestions: [] });
+  if (q.length < 5) return Promise.resolve({ ok: true, suggestions: [] });
   const session = String((input && input.sessionToken) || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
   return db.runTransaction(async function (tx) {
     const platform = await loadPlatformConfig(tx, Date.now());
-    return { enabled: platform.addressValidationEnabled === true, token: platform.mapboxToken || "" };
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
+    return { enabled: gate.enabled === true, token: gate.token || "" };
   }).then(function (gate) {
     if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
     return Promise.resolve().then(function () {
@@ -2367,11 +2490,105 @@ function suggestAddress(db, input, lookup) {
       return {
         ok: true,
         suggestions: rows.map(function (row) {
-          return { label: core.collapse(row && row.label).slice(0, 80) };
-        }).filter(function (row) { return row.label; }).slice(0, 5)
+          const label = core.collapse(row && row.label).slice(0, 80);
+          if (!label) return null;
+          const item = { label: label };
+          const mapboxId = cleanMapboxId(row && (row.mapboxId || row.mapbox_id));
+          if (mapboxId) item.mapboxId = mapboxId;
+          return item;
+        }).filter(Boolean).slice(0, 5)
       };
     }, function () {
       return { ok: true, suggestions: [] };
+    });
+  });
+}
+
+function mapboxRetrieve(token, mapboxId, sessionToken) {
+  const params = new URLSearchParams({
+    access_token: token,
+    session_token: sessionToken || ("s_" + Date.now())
+  });
+  const url = "https://api.mapbox.com/search/searchbox/v1/retrieve/" + encodeURIComponent(mapboxId) + "?" + params.toString();
+  return fetch(url, { signal: AbortSignal.timeout(4000) }).then(function (res) {
+    if (!res.ok) return null;
+    return res.json();
+  }).then(function (body) {
+    const feature = body && Array.isArray(body.features) ? body.features[0] : null;
+    if (!feature) return null;
+    const props = feature.properties || {};
+    const coords = feature.geometry && Array.isArray(feature.geometry.coordinates)
+      ? feature.geometry.coordinates
+      : (props.coordinates ? [props.coordinates.longitude, props.coordinates.latitude] : null);
+    const lon = coords ? Number(coords[0]) : NaN;
+    const lat = coords ? Number(coords[1]) : NaN;
+    const label = suggestionLabel(props);
+    if (!label || !Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    return { label: label, lon: lon, lat: lat };
+  }).catch(function () { return null; });
+}
+
+function mapboxDriveMeters(token, fromPoint, toPoint) {
+  const path = Number(fromPoint.lon).toFixed(6) + "," + Number(fromPoint.lat).toFixed(6) + ";" + Number(toPoint.lon).toFixed(6) + "," + Number(toPoint.lat).toFixed(6);
+  const params = new URLSearchParams({
+    access_token: token,
+    overview: "false",
+    alternatives: "false"
+  });
+  const url = "https://api.mapbox.com/directions/v5/mapbox/driving/" + path + "?" + params.toString();
+  return fetch(url, { signal: AbortSignal.timeout(4000) }).then(function (res) {
+    if (!res.ok) return 0;
+    return res.json();
+  }).then(function (body) {
+    const meters = body && Array.isArray(body.routes) && body.routes[0] ? Number(body.routes[0].distance) : 0;
+    return positiveMeters(Math.round(meters));
+  }).catch(function () { return 0; });
+}
+
+function mapboxMeasure(token, req, deps) {
+  const retrieve = deps && deps.retrieve ? deps.retrieve : mapboxRetrieve;
+  const drive = deps && deps.drive ? deps.drive : mapboxDriveMeters;
+  return Promise.all([
+    retrieve(token, req.fromId, req.fromSession),
+    retrieve(token, req.toId, req.toSession)
+  ]).then(function (points) {
+    const fromPoint = points[0];
+    const toPoint = points[1];
+    if (!fromPoint || !toPoint) return 0;
+    if (core.collapse(fromPoint.label) !== core.collapse(req.from) || core.collapse(toPoint.label) !== core.collapse(req.to)) return 0;
+    return drive(token, fromPoint, toPoint);
+  }).then(function (meters) {
+    return positiveMeters(meters);
+  }, function () { return 0; });
+}
+
+function measureRoute(db, input, lookup, now) {
+  const body = input || {};
+  const from = core.collapse(String(body.from || "")).slice(0, 80);
+  const to = core.collapse(String(body.to || "")).slice(0, 80);
+  const fromId = cleanMapboxId(body.fromMapboxId);
+  const toId = cleanMapboxId(body.toMapboxId);
+  const fromSession = String(body.fromSession || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  const toSession = String(body.toSession || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  if (from.length < 2 || to.length < 2 || !fromId || !toId || from === to || fromId === toId || fromSession.length < 8 || toSession.length < 8) {
+    return Promise.resolve({ ok: true });
+  }
+  return db.runTransaction(async function (tx) {
+    const platform = await loadPlatformConfig(tx, Date.now());
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
+    return { enabled: gate.enabled === true, distance: gate.distance === true, token: gate.token || "" };
+  }).then(function (gate) {
+    if (!gate.enabled || !gate.distance || !gate.token) return { ok: true };
+    const req = { from: from, to: to, fromId: fromId, toId: toId, fromSession: fromSession, toSession: toSession };
+    return Promise.resolve().then(function () {
+      return (lookup || mapboxMeasure)(gate.token, req);
+    }).then(function (meters) {
+      const n = positiveMeters(meters);
+      if (!n) return { ok: true };
+      const exp = (Number(now) || Date.now()) + DISTANCE_PROOF_MS;
+      return { ok: true, meters: n, proof: distanceProof(gate.token, from, to, n, exp) };
+    }, function () {
+      return { ok: true };
     });
   });
 }
@@ -2501,6 +2718,7 @@ function postRideRequest(db, input, now, rng) {
     if (gErr) return { ok: false, error: gErr };
     const texts = freshTexts();
     const platform = await loadPlatformConfig(tx, now);
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
     if (!platform.platformEnabled) return { ok: false, error: platform.maintenanceMessage || "JumpIn is temporarily paused for maintenance." };
     if (!platform.needARideEnabled) return { ok: false, error: "Need a Ride is currently disabled." };
     const config = await loadConfig(tx, now, p);
@@ -2555,6 +2773,8 @@ function postRideRequest(db, input, now, rng) {
       createdAt: now,
       updatedAt: now
     };
+    const requestMeters = acceptedDistance(gate, fields.from, fields.to, input && input.distanceProof, now);
+    if (requestMeters) ride.distanceMeters = requestMeters;
     const msg = core.systemMessage(status === "pending" ? "Ride request submitted for approval." : "Ride request posted — waiting for a driver.", now, 1);
     const pub = core.publicRide(ride, [], [msg]);
     pub.updatedAt = now;
@@ -2730,6 +2950,7 @@ function postRecurringRides(db, input, now, rng) {
     if (gErr) return { ok: false, error: gErr };
     const texts = freshTexts();
     const platform = await loadPlatformConfig(tx, clock);
+    const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
     if (!platform.platformEnabled) return { ok: false, error: platform.maintenanceMessage || "JumpIn is temporarily paused for maintenance." };
     const config = await loadConfig(tx, clock, p);
     if (!config.enabled) return { ok: false, error: "JumpIn is not open yet." };
@@ -2768,6 +2989,7 @@ function postRecurringRides(db, input, now, rng) {
     const dates = [];
     const indexRides = arr(index.rides);
     const driverTripCount = Number(phone.completedTrips) || 0;
+    const seriesMeters = acceptedDistance(gate, fields.from, fields.to, input && input.distanceProof, clock);
     built.included.forEach(function (occ, idx) {
       const rideId = core.randomId("ride_", rng);
       rideIds.push(rideId);
@@ -2800,6 +3022,7 @@ function postRecurringRides(db, input, now, rng) {
         cancelledAt: null,
         completedAt: null
       };
+      if (seriesMeters) ride.distanceMeters = seriesMeters;
       const pub = core.publicRide(ride, [], [core.systemMessage("Trip posted.", clock, 1)]);
       pub.updatedAt = clock;
       tx.set(p.ridePrivate(rideId), ride);
@@ -3071,5 +3294,7 @@ module.exports = {
   reviewGroup: reviewGroup,
   savePlatformConfig: savePlatformConfig,
   searchMembers: searchMembers,
-  suggestAddress: suggestAddress
+  suggestAddress: suggestAddress,
+  measureRoute: measureRoute,
+  mapboxMeasure: mapboxMeasure
 };

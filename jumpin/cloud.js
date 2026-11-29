@@ -261,9 +261,10 @@
         iosThemeEnabled: !!(data && data.iosThemeEnabled === true),
         needARideEnabled: !!(data && data.needARideEnabled === true),
         addressValidationEnabled: !!(data && data.addressValidationEnabled === true),
+        routeDistanceEnabled: !!(data && data.addressValidationEnabled === true && data.routeDistanceEnabled === true),
         maintenanceMessage: (data && typeof data.maintenanceMessage === "string") ? data.maintenanceMessage : ""
       });
-    }, function () { onNotice({ platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" }); });
+    }, function () { onNotice({ platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, routeDistanceEnabled: false, maintenanceMessage: "" }); });
   }
 
   function attach(win) {
@@ -395,6 +396,7 @@
       reviewGroup: function (body) { return call("carpoolReviewGroup", body); },
       savePlatformConfig: function (body) { return call("carpoolAdminSavePlatformConfig", body); },
       suggestAddress: function (q, sessionToken) { return call("carpoolSuggestAddress", { q: q, sessionToken: sessionToken }); },
+      measureRoute: function (body) { return call("carpoolMeasureRoute", body || {}); },
       searchMembers: function (body) { return call("carpoolAdminSearchMembers", body); },
       groupId: gid,
       watchBoard: function (onChange) { return watchBoard(win, onChange, gid); },

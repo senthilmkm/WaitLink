@@ -39,6 +39,7 @@ function call(db, name, data, auth, now) {
   if (name === "carpoolReviewGroup") return service.reviewGroup(db, email, body, now);
   if (name === "carpoolAdminSavePlatformConfig") return service.savePlatformConfig(db, email, body, now);
   if (name === "carpoolSuggestAddress") return service.suggestAddress(db, body);
+  if (name === "carpoolMeasureRoute") return service.measureRoute(db, body, null, now);
   if (name === "carpoolAdminSearchMembers") return service.searchMembers(db, email, body, now);
   if (name === "carpoolCompleteTrips") return service.completeDue(db, now);
   if (name === "carpoolRetainTrips") return service.retainTrips(db, now);

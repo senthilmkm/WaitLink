@@ -392,7 +392,10 @@
       "body.jumpin-ios #jumpin-root.portal #jumpin-bottom{background:rgba(249,249,249,.86);backdrop-filter:blur(20px);border-top:0.5px solid rgba(60,60,67,.2)}",
       "@media (max-width:700px){body.jumpin-ios #jumpin-sheet{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet.compact-info{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet::before{content:\"\";display:block;width:38px;height:4px;border-radius:999px;background:#d1d1d6;margin:-10px auto 14px}}",
       ".addr-suggest{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px}",
-      ".addr-suggest-item{display:block;width:100%;margin:0;text-align:left;min-height:40px;padding:8px 10px;border:1px solid #d7dee8;border-radius:10px;background:#fff;color:#0f172a;font-size:14px;font-weight:600;cursor:pointer}"
+      ".addr-suggest[hidden]{display:none}",
+      ".addr-suggest-item{display:block;width:100%;margin:0;text-align:left;min-height:44px;padding:10px 12px;border:1px solid #d7dee8;border-radius:10px;background:#fff;color:#0f172a;font-size:14px;font-weight:600;cursor:pointer}",
+      ".route-miles{margin:2px 0 8px;font-size:13px;line-height:1.35;font-weight:600;color:#64748b}",
+      ".route-miles[hidden]{display:none}"
     ].join("");
     doc.head.appendChild(style);
   }
@@ -422,11 +425,22 @@
       let timer = null;
       let seq = 0;
       const session = "s_" + Date.now() + "_" + Math.random().toString(16).slice(2);
+      input.addrSession = session;
       function hide() { box.hidden = true; box.textContent = ""; }
+      function forgetPick() {
+        const q = String(input.value || "").trim();
+        const pick = input.addrPick;
+        if (pick && pick.label === q) return;
+        input.addrPick = null;
+        input.distanceProof = "";
+        input.distanceMeters = 0;
+        if (input.onRouteChange) input.onRouteChange();
+      }
       on(input, "input", function () {
         if (timer) clearTimeout(timer);
+        forgetPick();
         const q = String(input.value || "").trim();
-        if (q.length < 3) { hide(); return; }
+        if (q.length < 5) { hide(); return; }
         timer = setTimeout(function () {
           const ticket = ++seq;
           cloud.suggestAddress(q, session).then(function (res) {
@@ -442,7 +456,9 @@
               on(btn, "mousedown", function (e) { if (e && e.preventDefault) e.preventDefault(); });
               on(btn, "click", function () {
                 input.value = label;
+                input.addrPick = { label: label, mapboxId: String(row && row.mapboxId || ""), session: session };
                 hide();
+                if (input.onRouteChange) input.onRouteChange();
               });
               box.appendChild(btn);
             });
@@ -451,6 +467,100 @@
         }, 300);
       });
       on(input, "blur", function () { setTimeout(hide, 200); });
+    }
+    function swapRouteEnds(fromIn, toIn) {
+      if (!fromIn || !toIn) return;
+      const tmp = fromIn.value;
+      fromIn.value = toIn.value;
+      toIn.value = tmp;
+      const tmpPick = fromIn.addrPick || null;
+      fromIn.addrPick = toIn.addrPick || null;
+      toIn.addrPick = tmpPick;
+      if (fromIn.onRouteChange) fromIn.onRouteChange();
+    }
+    function clearRoutePicks(fromIn, toIn) {
+      if (fromIn) fromIn.addrPick = null;
+      if (toIn) toIn.addrPick = null;
+      if (fromIn && fromIn.onRouteChange) fromIn.onRouteChange();
+      else if (toIn && toIn.onRouteChange) toIn.onRouteChange();
+    }
+    function bindRouteDistance(doc, fromIn, toIn, borrowed) {
+      if (!fromIn || !toIn || !toIn.parentNode) return;
+      const line = el(doc, "p", "route-miles");
+      line.hidden = true;
+      const parent = toIn.parentNode;
+      const suggest = toIn.nextSibling;
+      const after = suggest && suggest.className === "addr-suggest" ? suggest.nextSibling : toIn.nextSibling;
+      if (after) parent.insertBefore(line, after);
+      else parent.appendChild(line);
+      let timer = null;
+      let seq = 0;
+      let held = null;
+      function show(meters, proof) {
+        const text = core.formatMiles(meters);
+        if (!text) { hideLine(); return; }
+        fromIn.distanceProof = proof || "";
+        fromIn.distanceMeters = proof ? meters : 0;
+        line.textContent = "About " + text;
+        line.hidden = false;
+      }
+      function hideLine() {
+        fromIn.distanceProof = "";
+        fromIn.distanceMeters = 0;
+        line.hidden = true;
+        line.textContent = "";
+      }
+      function readyPick(input) {
+        const pick = input && input.addrPick;
+        const text = String(input && input.value || "").trim();
+        if (!pick || !pick.mapboxId || !pick.session || pick.label !== text) return null;
+        return pick;
+      }
+      function refresh() {
+        if (timer) { clearTimeout(timer); timer = null; }
+        const ticket = ++seq;
+        const a = readyPick(fromIn);
+        const b = readyPick(toIn);
+        const distanceOn = !!(platformNotice.routeDistanceEnabled && platformNotice.addressValidationEnabled && cloud && cloud.measureRoute);
+        if (distanceOn && a && b && a.label !== b.label && a.mapboxId !== b.mapboxId) {
+          const key = a.mapboxId + ">" + b.mapboxId;
+          const reverse = b.mapboxId + ">" + a.mapboxId;
+          if (held && (held.key === key || held.key === reverse)) {
+            show(held.meters, held.proof);
+            return;
+          }
+          hideLine();
+          timer = setTimeout(function () {
+            cloud.measureRoute({
+              from: a.label,
+              to: b.label,
+              fromMapboxId: a.mapboxId,
+              toMapboxId: b.mapboxId,
+              fromSession: a.session,
+              toSession: b.session
+            }).then(function (res) {
+              if (ticket !== seq) return;
+              const meters = res && Number(res.meters);
+              const proof = res && typeof res.proof === "string" ? res.proof : "";
+              if (!proof || !core.formatMiles(meters)) { hideLine(); return; }
+              held = { key: key, meters: meters, proof: proof };
+              show(meters, proof);
+            }, function () { if (ticket === seq) hideLine(); });
+          }, 250);
+          return;
+        }
+        held = null;
+        const fromText = String(fromIn.value || "").trim();
+        const toText = String(toIn.value || "").trim();
+        if (borrowed && core.formatMiles(borrowed.meters) && fromText === String(borrowed.from || "").trim() && toText === String(borrowed.to || "").trim()) {
+          show(borrowed.meters, "");
+          return;
+        }
+        hideLine();
+      }
+      fromIn.onRouteChange = refresh;
+      toIn.onRouteChange = refresh;
+      refresh();
     }
     function groupHorizonDays() {
       return Math.max(1, Math.min(60, Number(groupMeta && groupMeta.horizonDays) || 30));
@@ -462,7 +572,7 @@
       if (horizon >= 42) choices.push(6);
       return choices;
     }
-    let platformNotice = { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" };
+    let platformNotice = { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, routeDistanceEnabled: false, maintenanceMessage: "" };
     let driverEditOpen = false;
     let extrasOpen = false;
     let updatesOpen = false;
@@ -958,6 +1068,7 @@
           on(rb, "click", function () {
             fromIn.value = rt.from;
             toIn.value = rt.to;
+            clearRoutePicks(fromIn, toIn);
           });
           rRow.appendChild(rb);
         });
@@ -978,9 +1089,7 @@
       swapBtn.style.cssText = "min-height:28px;margin:0;padding:2px 10px;font-size:12px;";
       swapBtn.setAttribute("aria-label", "Swap From and To");
       on(swapBtn, "click", function () {
-        const tmp = fromIn.value;
-        fromIn.value = toIn.value;
-        toIn.value = tmp;
+        swapRouteEnds(fromIn, toIn);
         const tmpPh = fromIn.placeholder;
         fromIn.placeholder = toIn.placeholder;
         toIn.placeholder = tmpPh;
@@ -990,6 +1099,7 @@
       if (state.error && state.field === "to") toIn.className = "input-invalid";
       sheet.appendChild(toIn);
       attachAddressSuggest(doc, toIn);
+      bindRouteDistance(doc, fromIn, toIn, ride.distanceMeters ? { meters: ride.distanceMeters, from: ride.from || "", to: ride.to || "" } : null);
       if (state.error && state.field === "to") sheet.appendChild(el(doc, "p", "error", state.error));
       const editPair = el(doc, "div", "form-pair");
       const editDateCol = el(doc, "div");
@@ -1126,6 +1236,7 @@
         if (!cloud || !state.ride) return;
         const values = {};
         sheet.querySelectorAll("input, select").forEach(function (input) { values[input.name] = input.value; });
+        if (fromIn.distanceProof) values.distanceProof = fromIn.distanceProof;
         values.seats = String(bookedSeats + Number(values.seatsLeft != null ? values.seatsLeft : curLeft));
         values.timeZone = tz;
         const errors = core.editErrors(values);
@@ -1412,11 +1523,13 @@
         if (type === "date") attachDatePicker(doc, sheet, inp, state.error && state.field === name);
         else if (type === "time") attachTimePicker(doc, sheet, inp, state.error && state.field === name);
         if (state.error && state.field === name) sheet.appendChild(el(doc, "p", "error", state.error));
+        return inp;
       }
       addField("Your name", "name", "text", draft.name);
       addField("Phone (US/Canada)", "phone", "tel", draft.phone);
-      addField("From", "from", "text", draft.from);
-      addField("To", "to", "text", draft.to);
+      const fromField = addField("From", "from", "text", draft.from);
+      const toField = addField("To", "to", "text", draft.to);
+      bindRouteDistance(doc, fromField, toField, draft.distanceMeters ? { meters: draft.distanceMeters, from: draft.distanceFrom || "", to: draft.distanceTo || "" } : null);
       addField("Date", "date", "date", draft.date);
       addField("Departure time", "time", "time", draft.time);
       const maxSeats = groupMaxSeats();
@@ -1433,6 +1546,16 @@
       on(postBtn, "click", function () {
         const values = { durationMinutes: String(draft.durationMinutes || 60) };
         sheet.querySelectorAll("input, select").forEach(function (input) { values[input.name] = input.value; });
+        if (fromField.distanceProof) {
+          values.distanceProof = fromField.distanceProof;
+          values.distanceMeters = fromField.distanceMeters;
+        } else if (String(values.from || "").trim() === String(draft.distanceFrom || "").trim() && String(values.to || "").trim() === String(draft.distanceTo || "").trim()) {
+          values.distanceMeters = draft.distanceMeters;
+        }
+        if (draft.distanceFrom) {
+          values.distanceFrom = draft.distanceFrom;
+          values.distanceTo = draft.distanceTo;
+        }
         values.timeZone = (win.Intl && win.Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
         const errors = core.postErrors(values);
         const when = errors.error ? null : core.departureError(values.date, values.time, values.timeZone, Date.now(), groupHorizonDays());
@@ -2007,7 +2130,9 @@
       const detailRoute = buildRouteStack(doc, ride.from || "", ride.to || "");
       detailRoute.className = "route-stack route-stack-lg";
       secTop.appendChild(detailRoute);
-      const whenText = (current.when || whenOf(ride)) + (ride.kind !== "request" && ride.durationMinutes ? " · Est. " + core.formatDuration(ride.durationMinutes) : "");
+      let whenText = (current.when || whenOf(ride)) + (ride.kind !== "request" && ride.durationMinutes ? " · Est. " + core.formatDuration(ride.durationMinutes) : "");
+      const milesText = core.formatMiles(ride.distanceMeters);
+      if (milesText) whenText += " · " + milesText;
       const grid = el(doc, "div", "info-grid");
       function addTile(k, v) {
         const tile = el(doc, "div", "info-tile");
@@ -2851,9 +2976,7 @@
             swapBtn.style.cssText = "min-height:28px;padding:2px 10px;font-size:12px;";
             swapBtn.setAttribute("aria-label", "Swap From and To");
             on(swapBtn, "click", function () {
-              const tmp = postInputs.from.value;
-              postInputs.from.value = postInputs.to.value;
-              postInputs.to.value = tmp;
+              swapRouteEnds(postInputs.from, postInputs.to);
               const tmpPh = postInputs.from.placeholder;
               postInputs.from.placeholder = postInputs.to.placeholder;
               postInputs.to.placeholder = tmpPh;
@@ -2891,6 +3014,7 @@
             on(rb, "click", function () {
               if (postInputs.from) postInputs.from.value = rt.from;
               if (postInputs.to) postInputs.to.value = rt.to;
+              clearRoutePicks(postInputs.from, postInputs.to);
             });
             rRow.appendChild(rb);
           });
@@ -2902,6 +3026,11 @@
           buildPostField(spec, rf);
           secRoute.appendChild(rf);
         });
+        bindRouteDistance(doc, postInputs.from, postInputs.to, state.draft && state.draft.outboundRideId && state.draft.distanceMeters ? {
+          meters: state.draft.distanceMeters,
+          from: state.draft.distanceFrom || "",
+          to: state.draft.distanceTo || ""
+        } : null);
         mid.appendChild(secRoute);
         if (state.draft && state.draft.outboundRideId) {
           const outIn = el(doc, "input");
@@ -3365,7 +3494,17 @@
           else if (label === "Post" || label === "Post ride" || label === "Post ride request") {
             const isReqPost = label === "Post ride request";
             const values = {};
-            mid.querySelectorAll("input, select").forEach(function (input) { values[input.name] = input.value; });
+            let fromBox = null;
+            mid.querySelectorAll("input, select").forEach(function (input) {
+              values[input.name] = input.value;
+              if (input.name === "from") fromBox = input;
+            });
+            if (fromBox && fromBox.distanceProof) {
+              values.distanceProof = fromBox.distanceProof;
+              values.distanceMeters = fromBox.distanceMeters;
+            } else if (state.draft && state.draft.distanceFrom && String(values.from || "").trim() === String(state.draft.distanceFrom).trim() && String(values.to || "").trim() === String(state.draft.distanceTo).trim()) {
+              values.distanceMeters = state.draft.distanceMeters;
+            }
             if (!values.seats) values.seats = isReqPost ? 1 : Math.min(groupMaxSeats(), 3);
             values.timeZone = (win.Intl && win.Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
             const isWeekly = !isReqPost && repeatMode === "weekly";
@@ -3657,8 +3796,8 @@
         link: result.status === "pending" || !firstId || !cloud || !cloud.publicRideUrl ? "" : cloud.publicRideUrl(firstId),
         rideId: firstId,
         ride: isReq
-          ? { rideId: firstId, kind: "request", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsLeft: reqSeats, seatsRequested: reqSeats, rideCost: Number(values.rideCost) || 0, note: values.note || "", requesterName: values.name || "", requesterReservationId: result.reservationId || "" }
-          : { rideId: firstId, kind: "offer", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsTotal: Number(values.seats || 3), seatsLeft: Number(values.seats || 3), durationMinutes: Number(values.durationMinutes) || 60, rideCost: Number(values.rideCost) || 0, note: values.note || "", vehicle: values.vehicle || "", driverName: values.name || "", outboundRideId: values.outboundRideId || "" },
+          ? { rideId: firstId, kind: "request", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsLeft: reqSeats, seatsRequested: reqSeats, rideCost: Number(values.rideCost) || 0, note: values.note || "", requesterName: values.name || "", requesterReservationId: result.reservationId || "", distanceMeters: Number(values.distanceMeters) || 0 }
+          : { rideId: firstId, kind: "offer", from: values.from, to: values.to, departAt: departAt, status: result.status || "open", seatsTotal: Number(values.seats || 3), seatsLeft: Number(values.seats || 3), durationMinutes: Number(values.durationMinutes) || 60, rideCost: Number(values.rideCost) || 0, note: values.note || "", vehicle: values.vehicle || "", driverName: values.name || "", outboundRideId: values.outboundRideId || "", distanceMeters: Number(values.distanceMeters) || 0 },
         rides: kept,
         smsNote: result.textSent === false ? (result.error || (isReq ? "Request posted on this browser. Text could not be sent right now." : "Trip posted on this browser. Text could not be sent right now.")) : ""
       });
@@ -3672,7 +3811,7 @@
           boardLoaded = true;
           try {
             state.rides = (rides || []).map(function (ride) {
-              return { rideId: ride.rideId, status: ride.status || "open", kind: ride.kind || "offer", claimedFromRequest: !!ride.claimedFromRequest, from: ride.from, to: ride.to, when: whenOf(ride), timeZone: ride.timeZone || "", seats: (ride.seatsLeft == null ? "" : seatsLabel(ride.seatsLeft)), seatsLeft: ride.seatsLeft == null ? 0 : Number(ride.seatsLeft), seatsRequested: Number(ride.seatsRequested) || 0, departAt: ride.departAt, durationMinutes: Number(ride.durationMinutes) || 0, rideCost: Number(ride.rideCost) || 0, note: ride.note || "", vehicle: ride.vehicle || "", driverName: ride.driverName || "", driverTripCount: Number(ride.driverTripCount) || 0, seriesId: ride.seriesId || "", returnRideId: ride.returnRideId || "", outboundRideId: ride.outboundRideId || "", riders: ride.riders || [], requesterName: ride.requesterName || "", requesterReservationId: ride.requesterReservationId || "" };
+              return { rideId: ride.rideId, status: ride.status || "open", kind: ride.kind || "offer", claimedFromRequest: !!ride.claimedFromRequest, from: ride.from, to: ride.to, when: whenOf(ride), timeZone: ride.timeZone || "", seats: (ride.seatsLeft == null ? "" : seatsLabel(ride.seatsLeft)), seatsLeft: ride.seatsLeft == null ? 0 : Number(ride.seatsLeft), seatsRequested: Number(ride.seatsRequested) || 0, departAt: ride.departAt, durationMinutes: Number(ride.durationMinutes) || 0, rideCost: Number(ride.rideCost) || 0, note: ride.note || "", vehicle: ride.vehicle || "", driverName: ride.driverName || "", driverTripCount: Number(ride.driverTripCount) || 0, seriesId: ride.seriesId || "", returnRideId: ride.returnRideId || "", outboundRideId: ride.outboundRideId || "", riders: ride.riders || [], requesterName: ride.requesterName || "", requesterReservationId: ride.requesterReservationId || "", distanceMeters: Number(ride.distanceMeters) || 0 };
             });
             if (state.mode === "board" || (state.mode === "ride" && state.reserveOpen && findReturnRide(state.ride))) draw();
           } catch (err) { /* leave the board that is already on screen */ }
@@ -3693,7 +3832,7 @@
       }
       if (cloud.watchPlatformNotice) {
         cleanups.push(cloud.watchPlatformNotice(function (notice) {
-          platformNotice = notice || { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" };
+          platformNotice = notice || { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, routeDistanceEnabled: false, maintenanceMessage: "" };
           syncIosTheme();
           if (state.mode === "board") draw();
         }));
@@ -3967,6 +4106,9 @@
         phone: saved.phone || "",
         from: r.to || "",
         to: r.from || "",
+        distanceMeters: Number(r.distanceMeters) || 0,
+        distanceFrom: r.to || "",
+        distanceTo: r.from || "",
         date: p.year + "-" + String(p.month).padStart(2, "0") + "-" + String(p.day).padStart(2, "0"),
         time: String(p.hour).padStart(2, "0") + ":" + String(p.minute).padStart(2, "0"),
         seats: String(r.seatsTotal || r.seatsLeft || 3),

@@ -211,6 +211,10 @@
         "function": { "functionId": "carpoolSuggestAddress", "region": "us-central1" }
       },
       {
+        "source": "/api/carpoolMeasureRoute",
+        "function": { "functionId": "carpoolMeasureRoute", "region": "us-central1" }
+      },
+      {
         "source": "/api/carpoolAdminSearchMembers",
         "function": { "functionId": "carpoolAdminSearchMembers", "region": "us-central1" }
       },

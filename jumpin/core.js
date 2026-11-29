@@ -481,6 +481,18 @@
     return "$" + (Number.isInteger(n) ? String(n) : n.toFixed(2));
   }
 
+  function formatMiles(meters) {
+    const n = Number(meters);
+    if (!Number.isInteger(n) || n < 1) return "";
+    const miles = n / 1609.344;
+    if (miles >= 10) return Math.round(miles) + " mi";
+    const tenth = Math.round(miles * 10) / 10;
+    if (tenth >= 10) return "10 mi";
+    if (tenth < 0.1) return "0.1 mi";
+    const text = tenth.toFixed(1);
+    return (text.slice(-2) === ".0" ? text.slice(0, -2) : text) + " mi";
+  }
+
   function formatWhen(utcMs, timeZone) {
     const fmt = new Intl.DateTimeFormat("en-US", {
       timeZone: timeZone,
@@ -537,7 +549,8 @@
   function last4(e164) { return String(e164 || "").slice(-4); }
 
   function publicRide(ride, riders, messages) {
-    return {
+    const meters = Number(ride && ride.distanceMeters);
+    const pub = {
       rideId: ride.rideId,
       status: ride.status,
       kind: ride.kind || "offer",
@@ -568,6 +581,8 @@
       createdAt: ride.createdAt,
       updatedAt: ride.updatedAt
     };
+    if (Number.isInteger(meters) && meters > 0) pub.distanceMeters = meters;
+    return pub;
   }
 
   function systemMessage(text, now, n) {
@@ -648,6 +663,7 @@
     departureError: departureError,
     formatDuration: formatDuration,
     formatCost: formatCost,
+    formatMiles: formatMiles,
     formatWhen: formatWhen,
     formatDateInput: formatDateInput,
     formatTimeInput: formatTimeInput,

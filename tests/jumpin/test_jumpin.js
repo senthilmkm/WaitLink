@@ -3145,6 +3145,9 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   const notice = db.snapshot()["carpool_platform/public_notice"];
   assert.strictEqual(notice.addressValidationEnabled, true);
   assert.strictEqual(notice.mapboxToken, undefined);
+  const box = db.snapshot()["carpool_platform/mapbox"];
+  assert.strictEqual(box.addressValidationEnabled, true);
+  assert.strictEqual(box.mapboxToken, "pk.test-token");
   const kept = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { mapboxToken: "   ", addressValidationEnabled: false }, NOW);
   assert.strictEqual(kept.platform.mapboxToken, "pk.test-token");
   assert.strictEqual(kept.platform.addressValidationEnabled, false);
@@ -3152,6 +3155,10 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   const off = await service.suggestAddress(db, { q: "728 Balboa Court" }, function () { throw new Error("lookup"); });
   assert.deepStrictEqual(off.suggestions, []);
   await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: true }, NOW);
+  let shortSeen = false;
+  const short = await service.suggestAddress(db, { q: "728B" }, function () { shortSeen = true; return []; });
+  assert.strictEqual(shortSeen, false);
+  assert.deepStrictEqual(short.suggestions, []);
   let seen = "";
   const on = await service.suggestAddress(db, { q: "728 Balboa", sessionToken: "sess_1" }, function (token, query) {
     seen = token + "|" + query;
@@ -3160,6 +3167,16 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   assert.strictEqual(seen, "pk.test-token|728 Balboa");
   assert.strictEqual(on.suggestions.length, 1);
   assert.ok(on.suggestions[0].label.indexOf("Fort Mill") !== -1);
+  await db.runTransaction(async function (tx) {
+    tx.set("carpool_platform/config", { platformEnabled: true });
+  });
+  let afterWipe = "";
+  const survived = await service.suggestAddress(db, { q: "728 Balboa" }, function (token, query) {
+    afterWipe = token + "|" + query;
+    return [{ label: "728 Balboa Court, Fort Mill, South Carolina 29715, United States" }];
+  });
+  assert.strictEqual(afterWipe, "pk.test-token|728 Balboa");
+  assert.strictEqual(survived.suggestions.length, 1);
   const failed = await service.suggestAddress(db, { q: "728 Balboa" }, function () { return Promise.reject(new Error("down")); });
   assert.deepStrictEqual(failed.suggestions, []);
   const asSuper = await service.listGroups(db, service.SUPERADMIN_EMAIL, NOW);
@@ -3172,6 +3189,162 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   const handlers = require("../../jumpin/handlers.js");
   const routed = await handlers.call(db, "carpoolSuggestAddress", { q: "ab" }, null, NOW);
   assert.deepStrictEqual(routed.suggestions, []);
+});
+
+it("measures a route once, reuses the signed miles, and posts without a second lookup", async function () {
+  assert.strictEqual(core.formatMiles(0), "");
+  assert.strictEqual(core.formatMiles(19312), "12 mi");
+  assert.strictEqual(core.formatMiles(13518), "8.4 mi");
+  assert.strictEqual(core.formatMiles(1609), "1 mi");
+  assert.strictEqual(core.formatMiles(50), "0.1 mi");
+  const NOW = Date.UTC(2026, 5, 1, 15, 0, 0);
+  const FROM = "728 Balboa Court, Fort Mill";
+  const TO = "800 West Trade Street, Charlotte";
+  const db = service.createMemoryDb({
+    "settings/carpool_config": Object.assign(enabledConfig(), { adminEmails: ["group@example.com"] })
+  });
+  await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, {
+    addressValidationEnabled: true,
+    routeDistanceEnabled: false,
+    mapboxToken: "pk.test-token",
+    needARideEnabled: true
+  }, NOW);
+  let early = false;
+  const blocked = await service.measureRoute(db, {
+    from: FROM, to: TO, fromMapboxId: "fromid0001", toMapboxId: "toid000002", fromSession: "sessfrom1", toSession: "sessto0001"
+  }, function () { early = true; return 19312; });
+  assert.strictEqual(early, false);
+  assert.strictEqual(blocked.proof, undefined);
+  await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { routeDistanceEnabled: true }, NOW);
+  await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { maintenanceMessage: "Distance stays" }, NOW);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].routeDistanceEnabled, true);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].mapboxToken, undefined);
+  let lookups = 0;
+  const measured = await service.measureRoute(db, {
+    from: FROM, to: TO, fromMapboxId: "fromid0001", toMapboxId: "toid000002", fromSession: "sessfrom1", toSession: "sessto0001"
+  }, function (token) {
+    lookups += 1;
+    assert.strictEqual(token, "pk.test-token");
+    return 19312;
+  }, NOW);
+  assert.strictEqual(lookups, 1);
+  assert.strictEqual(measured.meters, 19312);
+  assert.ok(measured.proof);
+  const failedLookup = await service.measureRoute(db, {
+    from: FROM, to: TO, fromMapboxId: "fromid0001", toMapboxId: "toid000002", fromSession: "sessfrom1", toSession: "sessto0001"
+  }, function () { return Promise.reject(new Error("down")); }, NOW);
+  assert.strictEqual(failedLookup.ok, true);
+  assert.strictEqual(failedLookup.proof, undefined);
+  let skipped = false;
+  await service.measureRoute(db, {
+    from: FROM, to: FROM, fromMapboxId: "fromid0001", toMapboxId: "toid000002", fromSession: "sessfrom1", toSession: "sessto0001"
+  }, function () { skipped = true; return 19312; });
+  assert.strictEqual(skipped, false);
+  let drove = false;
+  const missed = await service.mapboxMeasure("pk.test-token", {
+    from: FROM, to: TO, fromId: "fromid0001", toId: "toid000002"
+  }, {
+    retrieve: function (_token, id) {
+      return Promise.resolve({ label: id === "fromid0001" ? "Other street" : TO, lon: -80.9, lat: 35.06 });
+    },
+    drive: function () { drove = true; return Promise.resolve(19312); }
+  });
+  assert.strictEqual(missed, 0);
+  assert.strictEqual(drove, false);
+  let drives = 0;
+  const hit = await service.mapboxMeasure("pk.test-token", {
+    from: FROM, to: TO, fromId: "fromid0001", toId: "toid000002"
+  }, {
+    retrieve: function (_token, id) {
+      return Promise.resolve({ label: id === "fromid0001" ? FROM : TO, lon: id === "fromid0001" ? -80.9 : -80.84, lat: 35.06 });
+    },
+    drive: function () { drives += 1; return Promise.resolve(19312); }
+  });
+  assert.strictEqual(drives, 1);
+  assert.strictEqual(hit, 19312);
+  const posted = await service.postRide(db, postInput({
+    idempotencyKey: "dist-offer", from: FROM, to: TO, distanceProof: measured.proof, distanceMeters: 1
+  }), NOW);
+  assert.strictEqual(posted.ok, true, posted.error);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + posted.rideId].distanceMeters, 19312);
+  const pub = db.snapshot()["carpool_public/rides/" + posted.rideId];
+  assert.strictEqual(pub.distanceMeters, 19312);
+  assert.strictEqual(pub.latitude, undefined);
+  assert.strictEqual(pub.fromMapboxId, undefined);
+  const typed = await service.postRide(db, postInput({
+    idempotencyKey: "dist-typed", phone: "5551112222", from: "North lot", to: "Office", distanceMeters: 99999, distanceProof: "1.99999.nope"
+  }), NOW);
+  assert.strictEqual(typed.ok, true, typed.error);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + typed.rideId].distanceMeters, undefined);
+  const when = futureFields(2);
+  const weekly = await service.postRecurringRides(db, postInput({
+    idempotencyKey: "dist-series", phone: "5553334444", from: FROM, to: TO, distanceProof: measured.proof,
+    date: when.date, time: when.time, weekdays: [0, 1, 2, 3, 4, 5, 6], weeks: 2
+  }), NOW);
+  assert.strictEqual(weekly.ok, true, weekly.error);
+  assert.ok(weekly.rideIds.length > 1);
+  weekly.rideIds.forEach(function (id) {
+    assert.strictEqual(db.snapshot()["carpool_private/rides/" + id].distanceMeters, 19312);
+    assert.strictEqual(db.snapshot()["carpool_public/rides/" + id].distanceMeters, 19312);
+  });
+  const kept = await service.editRide(db, {
+    rideId: posted.rideId, secret: posted.secret, date: when.date, time: when.time, timeZone: TZ,
+    from: FROM, to: TO, seats: 2, note: "Updated note"
+  }, NOW + 1000);
+  assert.strictEqual(kept.ok, true, kept.error);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + posted.rideId].distanceMeters, 19312);
+  const cleared = await service.editRide(db, {
+    rideId: posted.rideId, secret: posted.secret, date: when.date, time: when.time, timeZone: TZ,
+    from: "North lot", to: TO, seats: 2, note: "Updated note", distanceMeters: 50
+  }, NOW + 2000);
+  assert.strictEqual(cleared.ok, true, cleared.error);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + posted.rideId].distanceMeters, undefined);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + posted.rideId].distanceMeters, undefined);
+  const again = await service.measureRoute(db, {
+    from: "North lot", to: TO, fromMapboxId: "fromid0099", toMapboxId: "toid000002", fromSession: "sessfrom99", toSession: "sessto0001"
+  }, function () { return 13518; }, NOW + 2500);
+  const restored = await service.editRide(db, {
+    rideId: posted.rideId, secret: posted.secret, date: when.date, time: when.time, timeZone: TZ,
+    from: "North lot", to: TO, seats: 2, note: "Updated note", distanceProof: again.proof
+  }, NOW + 3000);
+  assert.strictEqual(restored.ok, true, restored.error);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + posted.rideId].distanceMeters, 13518);
+  const back = await service.postRide(db, postInput({
+    idempotencyKey: "dist-return", phone: "5552345678", from: TO, to: FROM, outboundRideId: weekly.rideIds[0]
+  }), NOW + 4000);
+  assert.strictEqual(back.ok, true, back.error);
+  assert.strictEqual(db.snapshot()["carpool_private/rides/" + back.rideId].distanceMeters, 19312);
+  const requested = await service.postRideRequest(db, postInput({
+    idempotencyKey: "dist-request", phone: "5557778888", from: FROM, to: TO, distanceProof: measured.proof
+  }), NOW + 5000);
+  assert.strictEqual(requested.ok, true, requested.error);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + requested.rideId].distanceMeters, 19312);
+  const claimed = await service.claimRideRequest(db, {
+    rideId: requested.rideId, name: "Dana", phone: "5552220002", seats: 2, note: "Silver van"
+  }, NOW + 6000);
+  assert.strictEqual(claimed.ok, true, claimed.error);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + requested.rideId].distanceMeters, 19312);
+  const asGroup = await service.listGroups(db, "group@example.com", NOW);
+  assert.strictEqual(asGroup.platform.routeDistanceEnabled, true);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(asGroup.platform, "mapboxToken"), false);
+  const forced = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, {
+    addressValidationEnabled: false,
+    routeDistanceEnabled: true
+  }, NOW);
+  assert.strictEqual(forced.platform.routeDistanceEnabled, false);
+  assert.strictEqual(db.snapshot()["carpool_platform/mapbox"].routeDistanceEnabled, false);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].routeDistanceEnabled, false);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].mapboxToken, undefined);
+  let afterOff = false;
+  const hidden = await service.measureRoute(db, {
+    from: FROM, to: TO, fromMapboxId: "fromid0001", toMapboxId: "toid000002", fromSession: "sessfrom1", toSession: "sessto0001"
+  }, function () { afterOff = true; return 19312; });
+  assert.strictEqual(afterOff, false);
+  assert.strictEqual(hidden.proof, undefined);
+  const handlers = require("../../jumpin/handlers.js");
+  const routed = await handlers.call(db, "carpoolMeasureRoute", { from: "ab", to: "cd" }, null, NOW);
+  assert.strictEqual(routed.ok, true);
+  assert.strictEqual(routed.proof, undefined);
 });
 
 (async function main() {
