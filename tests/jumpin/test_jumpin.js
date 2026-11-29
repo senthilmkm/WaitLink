@@ -2512,7 +2512,15 @@ it("groups board by Today/Tomorrow/Upcoming, opens Invite QR sheet, and shares r
   const sheet = mounted.root.children.find(function (c) { return c.id === "jumpin-sheet"; });
   assert.ok(sheet);
   assert.ok(sheet.querySelectorAll("p").some(function (p) { return p.textContent === "Invite neighbors to Oak Hills group"; }));
-  assert.ok(sheet.querySelectorAll("img").some(function (img) { return img.className === "invite-qr" && img.src.indexOf("oak") !== -1; }));
+  const qrImg = sheet.querySelectorAll("img").find(function (img) { return img.className === "invite-qr" && img.src.indexOf("oak") !== -1; });
+  assert.ok(qrImg);
+  const qrSpin = sheet.querySelectorAll("span").find(function (s) { return s.className === "jumpin-spin dark"; });
+  assert.ok(qrSpin);
+  assert.strictEqual(qrImg.hidden, true);
+  assert.ok(!qrSpin.hidden);
+  qrImg._listeners[0]();
+  assert.strictEqual(qrSpin.hidden, true);
+  assert.strictEqual(qrImg.hidden, false);
   sheet.querySelectorAll("button").find(function (b) { return b.className === "link-copy"; })._listeners[0]();
   assert.ok(copiedText.indexOf("oak") !== -1);
   sheet.querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share invite"; })._listeners[0]();

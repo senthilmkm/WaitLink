@@ -137,7 +137,7 @@
       "#jumpin-mid .board-group-cnt{padding:1px 7px;border-radius:999px;background:#e2e8f0;color:#334155;font-size:11px;font-weight:700}",
       "#jumpin-mid .hero button.hero-invite-pill,#jumpin-root .hero-invite-pill{display:inline-flex;align-items:center;gap:4px;width:auto;min-width:0;min-height:28px;padding:4px 11px;border-radius:999px;background:#fff;border:1px solid #cbd5e1;color:var(--primary-dark,#0e7490);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .15s,background-color .15s}",
       "#jumpin-root .hero-invite-pill:hover{border-color:var(--primary,#0891b2);background:#ecfeff}",
-      "#jumpin-sheet .invite-qr{display:block;width:168px;height:168px;margin:8px auto 14px;padding:8px;background:#fff;border:1px solid #e2e8f0;border-radius:14px}",
+      "#jumpin-sheet .invite-qr-box{display:grid;place-items:center;width:168px;height:168px;margin:8px auto 14px;background:#fff;border:1px solid #e2e8f0;border-radius:14px}#jumpin-sheet .invite-qr{display:block;width:152px;height:152px;margin:0;padding:0;border:0;background:transparent}#jumpin-sheet .invite-qr[hidden],#jumpin-sheet .invite-qr-box>.jumpin-spin[hidden],#jumpin-sheet .invite-qr-miss[hidden]{display:none}#jumpin-sheet .invite-qr-box>.jumpin-spin{margin:0}#jumpin-sheet .invite-qr-miss{margin:0;padding:10px;text-align:center;font-size:13px;font-weight:600}",
       "@media (min-width:740px){#jumpin-mid .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#jumpin-mid .board>.row-span{grid-column:1 / -1}}",
       "#jumpin-mid .empty{grid-column:1 / -1;padding:32px 24px;text-align:center;background:var(--bg-card,#fff);border:1px dashed #cbd5e1;border-radius:16px;box-shadow:0 4px 14px rgba(15,23,42,.03)}",
       "#jumpin-mid .empty-icon{display:inline-grid;place-items:center;width:44px;height:44px;margin:0 auto 10px;border-radius:12px;background:#ecfeff;border:1px solid #a5f3fc;font-size:20px}",
@@ -858,10 +858,36 @@
       sheet.id = "jumpin-sheet";
       sheet.appendChild(el(doc, "p", "", "Invite neighbors to " + gName + " group"));
       sheet.appendChild(el(doc, "p", "muted", "Scan this QR code or share the link to join the carpool board."));
+      const box = el(doc, "div", "invite-qr-box");
+      box.setAttribute("aria-busy", "true");
+      const spin = el(doc, "span", "jumpin-spin dark");
+      spin.setAttribute("role", "status");
+      spin.setAttribute("aria-label", "Loading QR code");
+      box.appendChild(spin);
       const qr = el(doc, "img", "invite-qr");
-      qr.src = "https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=" + encodeURIComponent(inviteUrl);
       qr.alt = "QR code for " + gName;
-      sheet.appendChild(qr);
+      qr.hidden = true;
+      const miss = el(doc, "p", "muted invite-qr-miss", "QR code didn't load. Use the link below.");
+      miss.hidden = true;
+      function showQr() {
+        spin.hidden = true;
+        miss.hidden = true;
+        qr.hidden = false;
+        box.setAttribute("aria-busy", "false");
+      }
+      function hideQr() {
+        spin.hidden = true;
+        qr.hidden = true;
+        miss.hidden = false;
+        box.setAttribute("aria-busy", "false");
+      }
+      on(qr, "load", showQr);
+      on(qr, "error", hideQr);
+      qr.src = "https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=" + encodeURIComponent(inviteUrl);
+      if (qr.complete && qr.naturalWidth) showQr();
+      box.appendChild(qr);
+      box.appendChild(miss);
+      sheet.appendChild(box);
       const row = el(doc, "div", "link-row link-row-inline");
       const inp = el(doc, "input");
       inp.readOnly = true;
