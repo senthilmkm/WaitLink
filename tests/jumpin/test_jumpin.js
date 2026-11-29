@@ -3300,6 +3300,24 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
     return [];
   });
   assert.strictEqual(nearSeen, "Fort Mill");
+  let shopNear = "";
+  await service.suggestAddress(db, { q: "Shop Rite Newark" }, function (token, query, session, placeNames, near) {
+    shopNear = near || "";
+    return [];
+  });
+  assert.strictEqual(shopNear, "Newark");
+  let deNear = "";
+  await service.suggestAddress(db, { q: "19 Chestnut Hill Plaza, Newark, DE" }, function (token, query, session, placeNames, near) {
+    deNear = near || "";
+    return [];
+  });
+  assert.strictEqual(deNear, "Newark, DE");
+  let streetNear = "";
+  await service.suggestAddress(db, { q: "728 Balboa" }, function (token, query, session, placeNames, near) {
+    streetNear = near || "";
+    return [];
+  });
+  assert.strictEqual(streetNear, "Fort Mill");
   const hiddenPlaces = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: false, placeNamesEnabled: true }, NOW);
   assert.strictEqual(hiddenPlaces.platform.placeNamesEnabled, false);
   assert.strictEqual(db.snapshot()["carpool_platform/mapbox"].placeNamesEnabled, false);

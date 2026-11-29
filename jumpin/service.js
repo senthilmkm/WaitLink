@@ -2467,6 +2467,32 @@ function suggestionLabel(row) {
   return core.collapse(label).slice(0, 80);
 }
 
+const SUGGEST_PLACE_WORD = {
+  market: true, center: true, centre: true, supercenter: true, plaza: true, store: true,
+  shop: true, services: true, pharmacy: true, club: true, mart: true, road: true,
+  street: true, drive: true, avenue: true, court: true, lane: true, way: true,
+  boulevard: true, trail: true, loop: true, hill: true, highway: true, pike: true,
+  place: true, rd: true, st: true, dr: true, ave: true, ct: true, ln: true, blvd: true,
+  hwy: true, in: true, the: true, of: true, teeter: true, foods: true, lion: true, depot: true
+};
+
+function suggestNear(query, groupTown) {
+  const q = core.collapse(query);
+  const town = core.collapse(groupTown).slice(0, 40);
+  const comma = q.indexOf(",");
+  if (comma > 0) {
+    const place = core.collapse(q.slice(comma + 1)).slice(0, 40);
+    if (place.length >= 2) return place;
+  }
+  if (/^\d/.test(q)) return town;
+  const words = q.split(" ").filter(Boolean);
+  if (words.length >= 2) {
+    const last = words[words.length - 1].replace(/[^A-Za-z]/g, "");
+    if (last.length >= 3 && !SUGGEST_PLACE_WORD[last.toLowerCase()]) return last.slice(0, 40);
+  }
+  return town;
+}
+
 function mapboxSuggest(token, query, sessionToken, placeNames, near) {
   const params = new URLSearchParams({
     q: query,
@@ -2510,7 +2536,7 @@ function suggestAddress(db, input, lookup) {
   }).then(function (gate) {
     if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
     return Promise.resolve().then(function () {
-      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames, gate.near);
+      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames, suggestNear(q, gate.near));
     }).then(function (suggestions) {
       const rows = Array.isArray(suggestions) ? suggestions : [];
       return {
