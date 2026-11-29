@@ -2476,24 +2476,167 @@ const SUGGEST_PLACE_WORD = {
   hwy: true, in: true, the: true, of: true, teeter: true, foods: true, lion: true, depot: true
 };
 
-function suggestNear(query, groupTown) {
+const SUGGEST_FILLER = { in: true, at: true, near: true, the: true, of: true, by: true, on: true };
+
+const SUGGEST_REGIONS = [
+  ["newfoundland and labrador", "Newfoundland and Labrador"],
+  ["prince edward island", "Prince Edward Island"],
+  ["northwest territories", "Northwest Territories"],
+  ["district of columbia", "District of Columbia"],
+  ["british columbia", "British Columbia"],
+  ["north carolina", "North Carolina"],
+  ["south carolina", "South Carolina"],
+  ["north dakota", "North Dakota"],
+  ["south dakota", "South Dakota"],
+  ["west virginia", "West Virginia"],
+  ["new hampshire", "New Hampshire"],
+  ["new brunswick", "New Brunswick"],
+  ["nova scotia", "Nova Scotia"],
+  ["rhode island", "Rhode Island"],
+  ["massachusetts", "Massachusetts"],
+  ["pennsylvania", "Pennsylvania"],
+  ["saskatchewan", "Saskatchewan"],
+  ["connecticut", "Connecticut"],
+  ["mississippi", "Mississippi"],
+  ["washington", "Washington"],
+  ["california", "California"],
+  ["new jersey", "New Jersey"],
+  ["new mexico", "New Mexico"],
+  ["new york", "New York"],
+  ["wisconsin", "Wisconsin"],
+  ["tennessee", "Tennessee"],
+  ["minnesota", "Minnesota"],
+  ["louisiana", "Louisiana"],
+  ["kentucky", "Kentucky"],
+  ["colorado", "Colorado"],
+  ["michigan", "Michigan"],
+  ["maryland", "Maryland"],
+  ["nebraska", "Nebraska"],
+  ["missouri", "Missouri"],
+  ["illinois", "Illinois"],
+  ["virginia", "Virginia"],
+  ["oklahoma", "Oklahoma"],
+  ["delaware", "Delaware"],
+  ["arkansas", "Arkansas"],
+  ["alabama", "Alabama"],
+  ["indiana", "Indiana"],
+  ["florida", "Florida"],
+  ["georgia", "Georgia"],
+  ["arizona", "Arizona"],
+  ["ontario", "Ontario"],
+  ["montana", "Montana"],
+  ["wyoming", "Wyoming"],
+  ["vermont", "Vermont"],
+  ["nunavut", "Nunavut"],
+  ["alberta", "Alberta"],
+  ["manitoba", "Manitoba"],
+  ["quebec", "Quebec"],
+  ["hawaii", "Hawaii"],
+  ["alaska", "Alaska"],
+  ["kansas", "Kansas"],
+  ["nevada", "Nevada"],
+  ["oregon", "Oregon"],
+  ["idaho", "Idaho"],
+  ["texas", "Texas"],
+  ["maine", "Maine"],
+  ["ohio", "Ohio"],
+  ["utah", "Utah"],
+  ["iowa", "Iowa"],
+  ["yukon", "Yukon"]
+];
+
+const SUGGEST_ABBR = {
+  AL: "AL", AK: "AK", AZ: "AZ", AR: "AR", CA: "CA", CO: "CO", CT: "CT", DC: "DC",
+  DE: "DE", FL: "FL", GA: "GA", HI: "HI", ID: "ID", IL: "IL", IN: "IN", IA: "IA",
+  KS: "KS", KY: "KY", LA: "LA", ME: "ME", MD: "MD", MA: "MA", MI: "MI", MN: "MN",
+  MS: "MS", MO: "MO", MT: "MT", NE: "NE", NV: "NV", NH: "NH", NJ: "NJ", NM: "NM",
+  NY: "NY", NC: "NC", ND: "ND", OH: "OH", OK: "OK", OR: "OR", PA: "PA", RI: "RI",
+  SC: "SC", SD: "SD", TN: "TN", TX: "TX", UT: "UT", VT: "VT", VA: "VA", WA: "WA",
+  WV: "WV", WI: "WI", WY: "WY", AB: "AB", BC: "BC", MB: "MB", NB: "NB", NL: "NL",
+  NS: "NS", NT: "NT", NU: "NU", ON: "ON", PE: "PE", QC: "QC", SK: "SK", YT: "YT"
+};
+
+function trailingRegion(text) {
+  const lower = String(text || "").toLowerCase();
+  for (let i = 0; i < SUGGEST_REGIONS.length; i++) {
+    const name = SUGGEST_REGIONS[i][0];
+    if (lower === name || lower.endsWith(" " + name)) {
+      return { length: name.length, display: SUGGEST_REGIONS[i][1] };
+    }
+  }
+  const parts = String(text || "").split(" ").filter(Boolean);
+  if (!parts.length) return null;
+  const last = parts[parts.length - 1].replace(/[^A-Za-z]/g, "").toUpperCase();
+  if (last.length === 2 && SUGGEST_ABBR[last]) return { length: parts[parts.length - 1].length, display: SUGGEST_ABBR[last] };
+  return null;
+}
+
+function peelCity(text) {
+  const words = core.collapse(text).split(" ").filter(Boolean);
+  while (words.length && SUGGEST_FILLER[words[words.length - 1].toLowerCase()]) words.pop();
+  if (words.length < 2 || /^\d/.test(words[0])) return null;
+  const lastRaw = words[words.length - 1];
+  const last = lastRaw.replace(/[^A-Za-z]/g, "");
+  if (last.length < 3 || SUGGEST_PLACE_WORD[last.toLowerCase()]) return null;
+  const headWords = words.slice(0, -1);
+  while (headWords.length && SUGGEST_FILLER[headWords[headWords.length - 1].toLowerCase()]) headWords.pop();
+  const head = core.collapse(headWords.join(" "));
+  if (head.length < 2) return null;
+  return { head: head, city: lastRaw };
+}
+
+function suggestFocus(query, groupTown) {
   const q = core.collapse(query);
   const town = core.collapse(groupTown).slice(0, 40);
   const comma = q.indexOf(",");
   if (comma > 0) {
-    const place = core.collapse(q.slice(comma + 1)).slice(0, 40);
-    if (place.length >= 2) return place;
+    let head = core.collapse(q.slice(0, comma));
+    let place = core.collapse(q.slice(comma + 1)).slice(0, 40);
+    const onlyRegion = trailingRegion(place);
+    if (onlyRegion && place.toLowerCase() === onlyRegion.display.toLowerCase()) {
+      const peeled = peelCity(head);
+      if (peeled) {
+        head = peeled.head;
+        place = core.collapse(peeled.city + ", " + place).slice(0, 40);
+      }
+    }
+    if (place.length >= 2 && head.length >= 2) {
+      return { q: head.slice(0, 80), near: place, store: !/^\d/.test(head) };
+    }
   }
-  if (/^\d/.test(q)) return town;
-  const words = q.split(" ").filter(Boolean);
-  if (words.length >= 2) {
-    const last = words[words.length - 1].replace(/[^A-Za-z]/g, "");
-    if (last.length >= 3 && !SUGGEST_PLACE_WORD[last.toLowerCase()]) return last.slice(0, 40);
+  const region = trailingRegion(q);
+  if (region && q.length > region.length + 1) {
+    const rest = core.collapse(q.slice(0, q.length - region.length).replace(/[,\s]+$/, ""));
+    const peeled = peelCity(rest);
+    if (peeled) {
+      return {
+        q: peeled.head.slice(0, 80),
+        near: core.collapse(peeled.city + ", " + region.display).slice(0, 40),
+        store: !/^\d/.test(peeled.head)
+      };
+    }
+    if (rest.length >= 2) return { q: rest.slice(0, 80), near: region.display.slice(0, 40), store: !/^\d/.test(rest) };
   }
-  return town;
+  const peeled = peelCity(q);
+  if (peeled) return { q: peeled.head.slice(0, 80), near: peeled.city.slice(0, 40), store: true };
+  return { q: q.slice(0, 80), near: town, store: !/^\d/.test(q) };
 }
 
-function mapboxSuggest(token, query, sessionToken, placeNames, near) {
+function keepStoreHit(row, storeQuery) {
+  const store = core.collapse(storeQuery).toLowerCase();
+  if (!store || /^\d/.test(store)) return true;
+  const blob = core.collapse([
+    row && (row.name_preferred || row.name),
+    row && row.full_address,
+    row && row.label
+  ].filter(Boolean).join(" ")).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const compact = store.replace(/[^a-z0-9]/g, "");
+  if (compact && blob.indexOf(compact) !== -1) return true;
+  const tokens = store.split(" ").map(function (word) { return word.replace(/[^a-z0-9]/g, ""); }).filter(function (word) { return word.length >= 3; });
+  return tokens.length > 0 && tokens.every(function (token) { return blob.indexOf(token) !== -1; });
+}
+
+function mapboxSuggest(token, query, sessionToken, placeNames, near, store) {
   const params = new URLSearchParams({
     q: query,
     access_token: token,
@@ -2503,6 +2646,7 @@ function mapboxSuggest(token, query, sessionToken, placeNames, near) {
     country: "US,CA",
     types: placeNames ? "address,street,poi" : "address,street"
   });
+  if (store && placeNames) params.set("types", "poi");
   const town = core.collapse(near || "");
   if (town) params.set("near", town);
   const url = "https://api.mapbox.com/search/searchbox/v1/suggest?" + params.toString();
@@ -2513,6 +2657,7 @@ function mapboxSuggest(token, query, sessionToken, placeNames, near) {
     const rows = body && Array.isArray(body.suggestions) ? body.suggestions : [];
     const out = [];
     rows.forEach(function (row) {
+      if (store && !keepStoreHit(row, query)) return;
       const label = suggestionLabel(row);
       const mapboxId = cleanMapboxId(row && row.mapbox_id);
       if (!label || out.some(function (item) { return item.label === label; })) return;
@@ -2536,7 +2681,8 @@ function suggestAddress(db, input, lookup) {
   }).then(function (gate) {
     if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
     return Promise.resolve().then(function () {
-      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames, suggestNear(q, gate.near));
+      const focus = suggestFocus(q, gate.near);
+      return (lookup || mapboxSuggest)(gate.token, focus.q, session, gate.placeNames, focus.near, focus.store);
     }).then(function (suggestions) {
       const rows = Array.isArray(suggestions) ? suggestions : [];
       return {
@@ -3388,6 +3534,8 @@ module.exports = {
   searchMembers: searchMembers,
   suggestAddress: suggestAddress,
   suggestionLabel: suggestionLabel,
+  suggestFocus: suggestFocus,
+  keepStoreHit: keepStoreHit,
   measureRoute: measureRoute,
   mapboxMeasure: mapboxMeasure
 };

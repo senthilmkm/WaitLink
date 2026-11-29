@@ -3301,11 +3301,22 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   });
   assert.strictEqual(nearSeen, "Fort Mill");
   let shopNear = "";
+  let shopQuery = "";
   await service.suggestAddress(db, { q: "Shop Rite Newark" }, function (token, query, session, placeNames, near) {
     shopNear = near || "";
+    shopQuery = query || "";
     return [];
   });
   assert.strictEqual(shopNear, "Newark");
+  assert.strictEqual(shopQuery, "Shop Rite");
+  const focused = service.suggestFocus("shop rite newark Delaware", "Fort Mill");
+  assert.strictEqual(focused.q, "shop rite");
+  assert.strictEqual(focused.near, "newark, Delaware");
+  assert.strictEqual(focused.store, true);
+  assert.strictEqual(service.suggestFocus("walmart Toronto, ON", "Fort Mill").near, "Toronto, ON");
+  assert.strictEqual(service.keepStoreHit({ feature_type: "street", name: "Shop Drive", full_address: "Shop Drive, Georgetown, Delaware" }, "shop rite"), false);
+  assert.strictEqual(service.keepStoreHit({ feature_type: "poi", name: "ShopRite", full_address: "1200 Kirkwood Hwy, Newark, Delaware" }, "shop rite"), true);
+  assert.strictEqual(service.keepStoreHit({ feature_type: "address", name: "728 Balboa Court" }, "728 Balboa"), true);
   let deNear = "";
   await service.suggestAddress(db, { q: "19 Chestnut Hill Plaza, Newark, DE" }, function (token, query, session, placeNames, near) {
     deNear = near || "";
