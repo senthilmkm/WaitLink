@@ -625,6 +625,7 @@
           return;
         } else {
           const prevNotice = state.notice;
+          const sameRide = !!(state.ride && state.ride.rideId && state.ride.rideId === ride.rideId);
           const role = cloud.roleFor(ride);
           state = Object.assign(ui.reduce(state, { type: "ride", ride: ride, role: role }), {
             rides: kept,
@@ -634,7 +635,9 @@
             route: ride.from + " → " + ride.to,
             when: whenOf(ride),
             link: cloud.publicRideUrl(ride.rideId),
-            notice: ride.status === "open" && (prevNotice === "You have a seat." || /^You have \d+ seats\.$/.test(prevNotice || "") || prevNotice === "Passenger added." || prevNotice === "Seat cancelled." || prevNotice === "Seats updated." || prevNotice === "Trip updated." || prevNotice === "Passenger removed." || prevNotice === "Passenger seats updated." || prevNotice === "You're on the waitlist! We'll text you if a seat opens.") ? prevNotice : ""
+            notice: ride.status === "open" && (prevNotice === "You have a seat." || /^You have \d+ seats\.$/.test(prevNotice || "") || prevNotice === "Passenger added." || prevNotice === "Seat cancelled." || prevNotice === "Seats updated." || prevNotice === "Trip updated." || prevNotice === "Passenger removed." || prevNotice === "Passenger seats updated." || prevNotice === "You're on the waitlist! We'll text you if a seat opens.") ? prevNotice : "",
+            recoveryNote: sameRide ? (state.recoveryNote || "") : "",
+            recoveryNoteKind: sameRide ? (state.recoveryNoteKind || "") : ""
           });
         }
         draw();
@@ -1931,18 +1934,6 @@
         }
         secTop.appendChild(topActions);
       }
-      if (current.status === "open" && current.link) {
-        const shareRideRow = el(doc, "div", "action-row");
-        const shareRideBtn = el(doc, "button", "textish", ride.kind === "request" ? "📤 Share request" : "📤 Share ride");
-        shareRideBtn.type = "button";
-        on(shareRideBtn, "click", function () {
-          const prefix = ride.kind === "request" ? "🙋 Ride needed: " : "🚗 Ride: ";
-          const msg = prefix + (ride.from || "") + " → " + (ride.to || "") + (current.when ? " · " + current.when : "");
-          shareUrl("JumpIn Ride", msg, current.link);
-        });
-        shareRideRow.appendChild(shareRideBtn);
-        secTop.appendChild(shareRideRow);
-      }
       card.appendChild(secTop);
       const secPeople = el(doc, "div", "ride-sec");
       if (ride.driverName && current.role !== "driver") {
@@ -2208,11 +2199,24 @@
             });
             recBox.appendChild(trip);
           }
+          if (current.recoveryNote) recBox.appendChild(el(doc, "p", current.recoveryNoteKind === "error" ? "error" : "hint", current.recoveryNote));
           secRecBox.appendChild(recBox);
           card.appendChild(secRecBox);
         }
       }
       if (current.error && !current.reserveOpen && !current.editOpen && !current.recovery) card.appendChild(el(doc, "p", "error", current.error));
+      if (current.status === "open" && current.link && !current.reserveOpen && !current.editOpen && !current.recovery && !current.claimOpen && !current.waitlistOpen) {
+        const shareRideRow = el(doc, "div", "action-row share-ride-row");
+        const shareRideBtn = el(doc, "button", "textish", ride.kind === "request" ? "📤 Share request" : "📤 Share ride");
+        shareRideBtn.type = "button";
+        on(shareRideBtn, "click", function () {
+          const prefix = ride.kind === "request" ? "🙋 Ride needed: " : "🚗 Ride: ";
+          const msg = prefix + (ride.from || "") + " → " + (ride.to || "") + (current.when ? " · " + current.when : "");
+          shareUrl("JumpIn Ride", msg, current.link);
+        });
+        shareRideRow.appendChild(shareRideBtn);
+        card.appendChild(shareRideRow);
+      }
       return card;
     }
 
@@ -3302,9 +3306,23 @@
             }
             state.busy = true;
             draw();
-            cloud.sendManageLink(state.ride.rideId, values.phone, state.recovery === "driver" ? "driver" : "rider").then(function () {
+            cloud.sendManageLink(state.ride.rideId, values.phone, state.recovery === "driver" ? "driver" : "rider").then(function (result) {
               state.busy = false;
-              state = ui.reduce(state, { type: "notice", notice: core.recoveryPhrase() });
+              if (!result || result.ok === false) {
+                state = ui.reduce(state, { type: "fail", field: (result && result.field) || "phone", error: (result && result.error) || "Could not send link. Check the connection and try again." });
+                draw();
+                return;
+              }
+              let note = core.recoveryPhrase();
+              let kind = "hint";
+              if (result.limitReached) {
+                const n = Number(result.smsLimit) || 4;
+                note = "You reached the limit of " + n + " manage texts. Use the last one we sent.";
+                kind = "error";
+              } else if (result.textQueued) {
+                note = "We sent a text.";
+              }
+              state = Object.assign(ui.reduce(state, { type: "recovery-close" }), { recoveryNote: note, recoveryNoteKind: kind });
               draw();
             }, function () {
               state.busy = false;

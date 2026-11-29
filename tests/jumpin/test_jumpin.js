@@ -352,11 +352,15 @@ it("covers date edges, button labels, recovery, retention, and the admin gate", 
 
   const link = await service.sendManageLink(db, { rideId: posted.rideId, phone: "5559876543", role: "rider", ip: "203.0.113.8" }, NOW + 70000);
   assert.strictEqual(link.phrase, core.recoveryPhrase());
+  assert.strictEqual(link.textQueued, true);
+  assert.strictEqual(link.limitReached, undefined);
   assert.strictEqual(link.outbox.length, 1);
   const cooled = await service.sendManageLink(db, { rideId: posted.rideId, phone: "5559876543", role: "rider", ip: "203.0.113.8" }, NOW + 70001);
   assert.strictEqual(cooled.outbox.length, 0);
+  assert.strictEqual(cooled.limitReached, undefined);
   const missing = await service.sendManageLink(db, { rideId: posted.rideId, phone: "5550001111", role: "rider", ip: "203.0.113.9" }, NOW + 80000);
   assert.strictEqual(missing.outbox.length, 0);
+  assert.strictEqual(missing.limitReached, undefined);
   assert.strictEqual((await service.sendManageLink(db, { phone: "12" }, NOW)).ok, false);
   const oldSecret = sam.secret;
   const driverLink = await service.sendManageLink(db, { rideId: posted.rideId, phone: "5552345678", role: "driver", ip: "203.0.113.10" }, NOW + 90000);
@@ -826,6 +830,9 @@ it("rejects posts, cancels, and texts that break the rules", async function () {
   assert.strictEqual(sam.ok, true);
   const limited = await service.sendManageLink(db, { rideId: posted.rideId, phone: "5559876543", role: "rider", ip: "198.51.100.20" }, NOW + 80000);
   assert.strictEqual(limited.outbox.length, 0);
+  assert.strictEqual(limited.limitReached, true);
+  assert.strictEqual(limited.smsLimit, 1);
+  assert.strictEqual(limited.phrase, core.recoveryPhrase());
   assert.strictEqual((await service.cancelSeat(db, { rideId: posted.rideId, secret: sam.secret }, NOW + 2500)).ok, true);
   const left = await service.postRide(db, postInput({ idempotencyKey: "later", phone: "5553334444", name: "Bea" }), NOW + 3000);
   if (left.ok) {
@@ -2452,6 +2459,79 @@ it("groups board by Today/Tomorrow/Upcoming, opens Invite QR sheet, and shares r
   assert.strictEqual(win.document.title, "A → B · JumpIn");
   mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share ride"; })._listeners[0]();
   assert.strictEqual(sharedPayload.url, "https://waitlink.app/jumpin?ride=r_today");
+  view.destroy();
+});
+
+it("closes the manage-link form and shows the text limit under the links", async function () {
+  const win = fakeWindow();
+  let next = { ok: true, textQueued: true };
+  win.JumpInCloud = {
+    watchBoard: function () { return function () { }; },
+    watchRide: function () { return function () { }; },
+    roleFor: function () { return ""; },
+    publicRideUrl: function (id) { return "https://waitlink.app/jumpin?ride=" + id; },
+    sendManageLink: function () { return Promise.resolve(next); }
+  };
+  const mounted = view.mount(win);
+  const ride = { rideId: "r1", kind: "offer", status: "open", from: "Fort Mill", to: "Uptown", seatsLeft: 3, driverName: "Sam" };
+  mounted.setState(Object.assign(ui.blank(), {
+    mode: "ride",
+    status: "open",
+    seatsLeft: 3,
+    link: "https://waitlink.app/jumpin?ride=r1",
+    when: "Tue 6:30 AM",
+    ride: ride
+  }));
+  function click(text) {
+    const btn = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === text; });
+    assert.ok(btn, text);
+    btn._listeners[0]();
+  }
+  function footer() {
+    return mounted.root.children[2].children[0];
+  }
+  click("Driver? Manage this trip");
+  assert.strictEqual(mounted.getState().recovery, "driver");
+  const bad = mounted.root.children[1].querySelectorAll("input").find(function (i) { return i.name === "phone"; });
+  bad.value = "12";
+  footer()._listeners[0]();
+  assert.strictEqual(mounted.getState().recovery, "driver");
+  assert.strictEqual(mounted.getState().error, "Enter a US or Canada mobile number.");
+  mounted.root.children[1].querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "9802531359";
+  footer()._listeners[0]();
+  await new Promise(function (resolve) { setTimeout(resolve, 0); });
+  assert.strictEqual(mounted.getState().recovery, "");
+  assert.strictEqual(mounted.getState().notice, "");
+  assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Driver? Manage this trip"; }));
+  const sentBox = mounted.root.children[1].querySelectorAll("div").find(function (d) { return d.className === "recovery-box"; });
+  const sent = sentBox.querySelectorAll("p").find(function (p) { return p.textContent === "We sent a text."; });
+  assert.ok(sent);
+  assert.strictEqual(sent.className, "hint");
+  assert.strictEqual(footer().children[0].textContent, "Reserve a seat");
+
+  next = { ok: true, limitReached: true, smsLimit: 4 };
+  click("Driver? Manage this trip");
+  mounted.root.children[1].querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "9802531359";
+  footer()._listeners[0]();
+  await new Promise(function (resolve) { setTimeout(resolve, 0); });
+  assert.strictEqual(mounted.getState().recovery, "");
+  const box = mounted.root.children[1].querySelectorAll("div").find(function (d) { return d.className === "recovery-box"; });
+  assert.ok(box);
+  const err = box.querySelectorAll("p").find(function (p) { return p.className === "error"; });
+  assert.ok(err);
+  assert.strictEqual(err.textContent, "You reached the limit of 4 manage texts. Use the last one we sent.");
+  assert.strictEqual(mounted.root.children[1].querySelectorAll("h1").filter(function (h) { return h.textContent.indexOf("reached the limit") !== -1; }).length, 0);
+
+  next = { ok: true };
+  click("Rider? Manage seat or message driver");
+  mounted.root.children[1].querySelectorAll("input").find(function (i) { return i.name === "phone"; }).value = "9802531359";
+  footer()._listeners[0]();
+  await new Promise(function (resolve) { setTimeout(resolve, 0); });
+  assert.strictEqual(mounted.getState().recovery, "");
+  const quiet = mounted.root.children[1].querySelectorAll("p").find(function (p) { return p.textContent === "If this number is on this ride, we sent a text."; });
+  assert.ok(quiet);
+  assert.strictEqual(quiet.className, "hint");
+  assert.strictEqual(mounted.getState().notice, "");
   view.destroy();
 });
 

@@ -1323,7 +1323,7 @@ function sendManageLink(db, input, now, rng) {
       }
     }
     if (!target) return { ok: true, phrase: core.recoveryPhrase() };
-    if (target.smsSent >= config.maxSmsPerRecord) return { ok: true, phrase: core.recoveryPhrase() };
+    if (target.smsSent >= config.maxSmsPerRecord) return { ok: true, phrase: core.recoveryPhrase(), limitReached: true, smsLimit: config.maxSmsPerRecord };
     if (target.tokenIssuedAt && now - target.tokenIssuedAt < config.resendCooldownSec * 1000 && target.smsSent > 0) {
       return { ok: true, phrase: core.recoveryPhrase() };
     }
@@ -1344,7 +1344,7 @@ function sendManageLink(db, input, now, rng) {
     if (kind === "trip" || kind === "request") tx.set(p.ridePrivate(ride.rideId), target);
     else tx.set(p.reservation(ride.rideId, phone.e164), target);
     saveConfig(tx, config, p, platform);
-    return { ok: true, phrase: core.recoveryPhrase(), texts: texts };
+    return { ok: true, phrase: core.recoveryPhrase(), textQueued: true, texts: texts };
   }).then(function (result) {
     return withOutbox(result, result.texts, gidOf(input));
   });
