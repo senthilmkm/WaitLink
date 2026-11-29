@@ -180,8 +180,13 @@
       maxPostsPerPhonePerDay: 10,
       maxActiveReservationsPerPhone: 5,
       maxSmsPerRecord: 4,
-      resendCooldownSec: 60
+      resendCooldownSec: 60,
+      searchTown: ""
     };
+  }
+
+  function cleanSearchTown(raw) {
+    return collapse(stripTags(raw || "")).replace(/[^A-Za-z0-9 .,'-]/g, "").slice(0, 40);
   }
 
   function clampConfig(input, options) {
@@ -210,7 +215,8 @@
       maxPostsPerPhonePerDay: int("maxPostsPerPhonePerDay", 1, 50, base.maxPostsPerPhonePerDay),
       maxActiveReservationsPerPhone: int("maxActiveReservationsPerPhone", 1, 20, base.maxActiveReservationsPerPhone),
       maxSmsPerRecord: int("maxSmsPerRecord", 1, 10, base.maxSmsPerRecord),
-      resendCooldownSec: int("resendCooldownSec", 30, 600, base.resendCooldownSec)
+      resendCooldownSec: int("resendCooldownSec", 30, 600, base.resendCooldownSec),
+      searchTown: cleanSearchTown(src.searchTown)
     };
   }
 

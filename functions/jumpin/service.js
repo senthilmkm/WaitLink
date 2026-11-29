@@ -299,7 +299,8 @@ function saveConfig(tx, config, p, platform) {
     maxPostsPerPhonePerDay: config.maxPostsPerPhonePerDay,
     maxActiveReservationsPerPhone: config.maxActiveReservationsPerPhone,
     maxSmsPerRecord: config.maxSmsPerRecord,
-    resendCooldownSec: config.resendCooldownSec
+    resendCooldownSec: config.resendCooldownSec,
+    searchTown: config.searchTown || ""
   });
   if (platform) tx.set("carpool_platform/config", platform);
 }
@@ -2453,14 +2454,20 @@ function placeLabel(text) {
 
 function suggestionLabel(row) {
   const full = placeLabel((row && row.full_address) || "");
-  const name = core.collapse((row && (row.name || row.address)) || "");
+  const name = core.collapse((row && (row.name_preferred || row.name)) || "");
   const place = placeLabel((row && row.place_formatted) || "");
+  const feature = String((row && row.feature_type) || "");
+  if (feature === "poi" && name) {
+    const where = full || place;
+    const withName = where && where.toLowerCase().indexOf(name.toLowerCase()) === -1 ? (name + ", " + where) : (where || name);
+    return core.collapse(withName).slice(0, 80);
+  }
   const combined = core.collapse([name, place].filter(Boolean).join(", "));
   const label = full.length && full.length <= 80 ? full : combined;
   return core.collapse(label).slice(0, 80);
 }
 
-function mapboxSuggest(token, query, sessionToken, placeNames) {
+function mapboxSuggest(token, query, sessionToken, placeNames, near) {
   const params = new URLSearchParams({
     q: query,
     access_token: token,
@@ -2470,6 +2477,8 @@ function mapboxSuggest(token, query, sessionToken, placeNames) {
     country: "US,CA",
     types: placeNames ? "address,street,poi" : "address,street"
   });
+  const town = core.collapse(near || "");
+  if (town) params.set("near", town);
   const url = "https://api.mapbox.com/search/searchbox/v1/suggest?" + params.toString();
   return fetch(url, { signal: AbortSignal.timeout(4000) }).then(function (res) {
     if (!res.ok) return [];
@@ -2491,16 +2500,17 @@ function mapboxSuggest(token, query, sessionToken, placeNames) {
 
 function suggestAddress(db, input, lookup) {
   const q = core.collapse(String((input && input.q) || "")).slice(0, 80);
-  if (q.length < 5) return Promise.resolve({ ok: true, suggestions: [] });
+  if (q.length < 4) return Promise.resolve({ ok: true, suggestions: [] });
   const session = String((input && input.sessionToken) || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
   return db.runTransaction(async function (tx) {
     const platform = await loadPlatformConfig(tx, Date.now());
     const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
-    return { enabled: gate.enabled === true, token: gate.token || "", placeNames: gate.placeNames === true };
+    const config = await loadConfig(tx, Date.now(), pathsFor(gidOf(input)));
+    return { enabled: gate.enabled === true, token: gate.token || "", placeNames: gate.placeNames === true, near: config.searchTown || "" };
   }).then(function (gate) {
     if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
     return Promise.resolve().then(function () {
-      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames);
+      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames, gate.near);
     }).then(function (suggestions) {
       const rows = Array.isArray(suggestions) ? suggestions : [];
       return {
@@ -3351,6 +3361,7 @@ module.exports = {
   savePlatformConfig: savePlatformConfig,
   searchMembers: searchMembers,
   suggestAddress: suggestAddress,
+  suggestionLabel: suggestionLabel,
   measureRoute: measureRoute,
   mapboxMeasure: mapboxMeasure
 };

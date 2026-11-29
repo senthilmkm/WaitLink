@@ -439,7 +439,7 @@
         if (timer) clearTimeout(timer);
         forgetPick();
         const q = String(input.value || "").trim();
-        if (q.length < 5) { hide(); return; }
+        if (q.length < 4) { hide(); return; }
         timer = setTimeout(function () {
           const ticket = ++seq;
           cloud.suggestAddress(q, session).then(function (res) {
@@ -1076,13 +1076,13 @@
       fromIn.name = "from";
       fromIn.type = "text";
       fromIn.maxLength = 80;
-      fromIn.placeholder = "Library";
+      fromIn.placeholder = "e.g. Walmart or a street";
       fromIn.value = draft.from != null ? draft.from : (ride.from || "");
       const toIn = el(doc, "input");
       toIn.name = "to";
       toIn.type = "text";
       toIn.maxLength = 80;
-      toIn.placeholder = "Office";
+      toIn.placeholder = "e.g. YMCA or a street";
       toIn.value = draft.to != null ? draft.to : (ride.to || "");
       const recent = loadRecentRoutes();
       if (recent.length) {
@@ -3020,8 +3020,8 @@
           mid.appendChild(pickHint);
         } else {
         const routeFields = [
-          ["from", "From", "text", "Library"],
-          ["to", "To", "text", "Office"]
+          ["from", "From", "text", "e.g. Walmart or a street"],
+          ["to", "To", "text", "e.g. YMCA or a street"]
         ];
         const driverFields = [
           ["name", "Your name", "text", "Alex"],

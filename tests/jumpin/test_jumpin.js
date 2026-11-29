@@ -252,6 +252,7 @@ it("keeps the shop guard and the hosted core copies identical", function () {
 
 it("rejects admin calls from anyone else and clamps settings", function () {
   assert.strictEqual(core.clampConfig({ enabled: true, maxSeats: 99, horizonDays: 0, dailySmsCap: 10 }).maxSeats, 6);
+  assert.strictEqual(core.clampConfig({ searchTown: "  Fort Mill<script> " }).searchTown, "Fort Mill");
   assert.strictEqual(core.clampConfig({ enabled: true, dailySmsCap: 10, maxSeats: 4 }).maxSeats, 4);
   assert.strictEqual(core.configFieldError("dailySmsCap", 9000), "Enter a number from 0 to 5000.");
   assert.strictEqual(core.configFieldError("dailySmsCap", 10), null);
@@ -572,8 +573,8 @@ it("covers date edges, button labels, recovery, retention, and the admin gate", 
   swapBtn._listeners[0]();
   assert.strictEqual(fromIn.value, "Work");
   assert.strictEqual(toIn.value, "Home");
-  assert.strictEqual(fromIn.placeholder, "Office");
-  assert.strictEqual(toIn.placeholder, "Library");
+  assert.strictEqual(fromIn.placeholder, "e.g. YMCA or a street");
+  assert.strictEqual(toIn.placeholder, "e.g. Walmart or a street");
   const incSeatsBtn = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.attrs && b.attrs["aria-label"] === "Increase seats"; });
   incSeatsBtn._listeners[0]();
   incSeatsBtn._listeners[0]();
@@ -3230,9 +3231,13 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   assert.deepStrictEqual(off.suggestions, []);
   await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: true }, NOW);
   let shortSeen = false;
-  const short = await service.suggestAddress(db, { q: "728B" }, function () { shortSeen = true; return []; });
+  const short = await service.suggestAddress(db, { q: "728" }, function () { shortSeen = true; return []; });
   assert.strictEqual(shortSeen, false);
   assert.deepStrictEqual(short.suggestions, []);
+  let fourSeen = false;
+  const four = await service.suggestAddress(db, { q: "YMCA" }, function () { fourSeen = true; return [{ label: "YMCA, Charlotte, North Carolina" }]; });
+  assert.strictEqual(fourSeen, true);
+  assert.strictEqual(four.suggestions[0].label, "YMCA, Charlotte, North Carolina");
   let seen = "";
   const on = await service.suggestAddress(db, { q: "728 Balboa", sessionToken: "sess_1" }, function (token, query) {
     seen = token + "|" + query;
@@ -3275,6 +3280,26 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   });
   assert.strictEqual(sawPlaces, true);
   assert.strictEqual(named.suggestions[0].label, "Walmart Supercenter, Charlotte, North Carolina");
+  assert.strictEqual(service.suggestionLabel({
+    feature_type: "poi",
+    name: "Walmart Supercenter",
+    full_address: "1800 N 16th St, Council Bluffs, Iowa 51501, United States"
+  }), "Walmart Supercenter, 1800 N 16th St, Council Bluffs, Iowa 51501");
+  assert.strictEqual(service.suggestionLabel({
+    feature_type: "address",
+    name: "728 Balboa Court",
+    full_address: "728 Balboa Court, Fort Mill, South Carolina 29715, United States"
+  }), "728 Balboa Court, Fort Mill, South Carolina 29715");
+  await db.runTransaction(async function (tx) {
+    const cur = await tx.get("settings/carpool_config") || {};
+    tx.set("settings/carpool_config", Object.assign({}, cur, { searchTown: "Fort Mill" }));
+  });
+  let nearSeen = "";
+  await service.suggestAddress(db, { q: "Walmart", sessionToken: "sess_near" }, function (token, query, session, placeNames, near) {
+    nearSeen = near || "";
+    return [];
+  });
+  assert.strictEqual(nearSeen, "Fort Mill");
   const hiddenPlaces = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: false, placeNamesEnabled: true }, NOW);
   assert.strictEqual(hiddenPlaces.platform.placeNamesEnabled, false);
   assert.strictEqual(db.snapshot()["carpool_platform/mapbox"].placeNamesEnabled, false);

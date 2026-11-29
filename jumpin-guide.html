@@ -655,7 +655,7 @@
               <td>
                 <ul class="clean">
                   <li>Enter name, phone (auto-remembered after first use), From, To, date/time (or 1-tap <strong>Today / Tomorrow / In 30m / 1h / 2h</strong> presets), seats (1–6), <strong>Estimated duration</strong> (30m–15h via 30m stepper), optional <strong>Ride cost per seat ($)</strong>, and optional note.</li>
-                  <li>When <strong>Address validation</strong> is on, pause after 5 characters in From or To. Up to 5 suggestions appear. Tap one, or leave your own words. Nothing in the list is required.</li>
+                  <li>When <strong>Address validation</strong> is on, pause after 4 characters in From or To. Up to 5 suggestions appear. A store keeps its name, such as Walmart Supercenter. Suggestions favor the town saved under JumpIn settings, Town for place search. Tap one, or leave your own words. Nothing in the list is required.</li>
                   <li>When <strong>Trip distance</strong> is also on, tapping a suggestion for both From and To shows a quiet <strong>About 12 mi</strong> under To. Swap keeps that distance. The opened trip shows it beside the time estimate. The ride list does not.</li>
                   <li>Tap <strong>Post ride</strong> (spinner shown while saving).</li>
                   <li>On <em>Trip posted</em> screen: tap <strong>📋 Copy</strong> next to URL or the primary <strong>Share on WhatsApp</strong> button.</li>
@@ -994,7 +994,7 @@
         <div>
           <strong>Address suggestions use the Mapbox Search Box API, suggest only, until Trip distance is on.</strong>
           The public page calls <code>carpoolSuggestAddress</code>. The server reads the saved token and requests <code>https://api.mapbox.com/search/searchbox/v1/suggest</code>.
-          Suggestions are in English, limited to 5, limited to the US and Canada, and limited to addresses and streets. A lookup starts after 5 characters and a short pause.
+          Suggestions are in English, limited to 5, limited to the US and Canada, and limited to addresses and streets unless <strong>Place names</strong> is on. A store result keeps the store name. A lookup starts after 4 characters and a short pause. When <strong>Town for place search</strong> is set in JumpIn settings, suggestions favor that town.
           When <strong>Trip distance</strong> is on, choosing both suggestions calls retrieve once for each end, then the Directions API once. The server signs that distance. Saving the ride reuses the signature and does not call Mapbox again. A weekly series copies the same miles. A return trip of the same two places, swapped, reuses them. Map points and Mapbox ids are not saved.
           The token is stored apart from the other platform settings, so the trip-closer and text-count updates cannot erase it. Group admins never see the token.
           If a switch is off, the token is missing, Mapbox rejects the token, or Mapbox is down, From and To stay usable and the ride still posts. Any From or To from 2 to 80 characters is accepted. No distance line appears.

@@ -1710,6 +1710,8 @@
     if (supportNote) supportNote.value = config.supportNote || "";
     if (thankYou) thankYou.value = config.postRideThankYouSms ? "yes" : "no";
     if (adminEmails && Array.isArray(config.adminEmails)) adminEmails.value = config.adminEmails.join(", ");
+    const searchTown = doc.getElementById("jumpin-search-town");
+    if (searchTown) searchTown.value = config.searchTown || "";
     const map = {
       "jumpin-daily": config.dailySmsCap,
       "jumpin-seats": config.maxSeats,
@@ -1747,7 +1749,8 @@
       maxPostsPerPhonePerDay: Number(doc.getElementById("jumpin-posts").value),
       maxActiveReservationsPerPhone: Number(doc.getElementById("jumpin-active").value),
       maxSmsPerRecord: Number(doc.getElementById("jumpin-record").value),
-      resendCooldownSec: Number(doc.getElementById("jumpin-cooldown").value)
+      resendCooldownSec: Number(doc.getElementById("jumpin-cooldown").value),
+      searchTown: doc.getElementById("jumpin-search-town") ? doc.getElementById("jumpin-search-town").value : ""
     };
     const checked = admin.settingsErrors(fields);
     const settingsErr = doc.getElementById("jumpin-settings-error");
