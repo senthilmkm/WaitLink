@@ -2228,6 +2228,18 @@
         shareRideRow.appendChild(shareRideBtn);
         card.appendChild(shareRideRow);
       }
+      if (current.role === "rider" && cloud && !current.reserveOpen && !current.editOpen && !current.recovery && (current.status === "open" || current.status === "pending")) {
+        const secRow = el(doc, "div", "secondary-action-row");
+        const forget = el(doc, "button", "linkish", "Sign out on this device");
+        forget.type = "button";
+        on(forget, "click", function () {
+          cloud.forget(ride);
+          state = Object.assign(ui.reduce(state, { type: "ride", ride: ride, role: "" }), { ride: ride, rides: state.rides || [], when: current.when, link: current.link });
+          draw();
+        });
+        secRow.appendChild(forget);
+        card.appendChild(secRow);
+      }
       return card;
     }
 
@@ -3165,9 +3177,9 @@
         else label = "Close";
       }
       if (state.mode === "posted" && state.link) label = "Share on WhatsApp";
-      if (label === "Send" && state.role === "rider" && state.mode === "ride" && !state.recovery && !state.reserveOpen) label = "Sign out on this device";
+      if (label === "Send" && state.role === "rider" && state.mode === "ride" && !state.recovery && !state.reserveOpen) label = null;
       if (label === "Reserve a seat" && !state.reserveOpen && ((state.ride && state.ride.departAt && Date.now() >= state.ride.departAt) || groupMeta.enabled === false)) label = null;
-      if (!isPlatformPaused && !label && state.mode === "ride" && state.role !== "driver") label = "Close";
+      if (!isPlatformPaused && !label && state.mode === "ride" && state.role !== "driver" && state.role !== "rider") label = "Close";
       if (state.mode === "board" && ((groupMeta.status && groupMeta.status !== "active") || groupMeta.enabled === false)) label = null;
       if (label === "Reserve a seat" && state.reserveOpen) label = state.role === "driver" ? "Confirm passenger" : ((state.reserveDraft && state.reserveDraft.returnRideId) ? "Confirm both trips" : "Confirm seat");
       if (state.busy && state.mode === "post") label = "Posting…";
@@ -3175,7 +3187,7 @@
       if (state.busy && (label === "Confirm seat" || label === "Confirm both trips" || label === "Confirm passenger")) label = "Reserving…";
       if (state.busy && (label === "Text me a link" || label === "Send message")) label = "Sending…";
       if (isPlatformPaused) label = null;
-      if (!label && state.mode === "ride" && state.role === "driver") bottom.className = "no-cta";
+      if (!label && state.mode === "ride" && (state.role === "driver" || state.role === "rider")) bottom.className = "no-cta";
       if (label) {
         const button = el(doc, "button", "");
         if (state.busy) button.appendChild(el(doc, "span", "jumpin-spin"));

@@ -1302,7 +1302,11 @@ it("shows the confirmation screen after a saved post and the field error on a ba
   };
   const rUpMount = view.mount(rUpWin);
   const rUpRide = { rideId: "r_up", from: "A", to: "B", status: "open", departAt: Date.now() + 600000, seatsLeft: 2, riders: [{ reservationId: "r1", name: "Sam", seats: 1 }] };
-  rUpMount.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: rUpRide, role: "rider" }), { ride: rUpRide }));
+  rUpMount.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: rUpRide, role: "rider" }), { ride: rUpRide, link: "https://waitlink.app/jumpin?ride=r_up" }));
+  assert.strictEqual(rUpMount.root.children[2].querySelectorAll("button").length, 0);
+  assert.ok(rUpMount.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Cancel my seat"; }));
+  assert.ok(rUpMount.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share ride"; }));
+  assert.ok(rUpMount.root.children[1].querySelectorAll("button").find(function (b) { return b.className === "linkish" && b.textContent === "Sign out on this device"; }));
   const rActions = rUpMount.root.children[1].querySelectorAll("div").find(function (c) { return c.className === "action-row"; });
   const rSeat1 = rUpMount.root.children[1].querySelectorAll("button").find(function (c) { return c.className.indexOf("seat-pill") !== -1 && c.textContent === "1"; });
   const rSeat2 = rUpMount.root.children[1].querySelectorAll("button").find(function (c) { return c.className.indexOf("seat-pill") !== -1 && c.textContent === "2"; });
