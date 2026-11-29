@@ -698,7 +698,7 @@
       const gName = groupMeta.name || "JumpIn";
       const sheet = el(doc, "div");
       sheet.id = "jumpin-sheet";
-      sheet.appendChild(el(doc, "p", "", "Invite neighbors to " + gName));
+      sheet.appendChild(el(doc, "p", "", "Invite neighbors to " + gName + " group"));
       sheet.appendChild(el(doc, "p", "muted", "Scan this QR code or share the link to join the carpool board."));
       const qr = el(doc, "img", "invite-qr");
       qr.src = "https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=" + encodeURIComponent(inviteUrl);
