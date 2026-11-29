@@ -2721,6 +2721,14 @@ it("links return trips and reserves outbound + return atomically with 1-checkbox
   assert.strictEqual(snap1["carpool_public/rides/" + outPost.rideId].returnRideId, retPost.rideId);
   assert.strictEqual(snap1["carpool_public/rides/" + retPost.rideId].outboundRideId, outPost.rideId);
 
+  // Regression: legacy audience doc without a roles array must not crash postRide
+  const legacyDb = service.createMemoryDb({ "settings/carpool_config": enabledConfig({ horizonDays: 30 }) });
+  const legacyKey = "carpool_private/audience/" + core.phoneHash16(core.normalizePhone(postInput().phone).e164);
+  await legacyDb.runTransaction(async function (tx) { tx.set(legacyKey, { displayName: "Old", smsOptOut: false }); });
+  const legacyPost = await service.postRide(legacyDb, postInput({ date: "2026-11-30", time: "09:00", idempotencyKey: "legacy_aud" }), nowRt);
+  assert.strictEqual(legacyPost.ok, true);
+  assert.deepStrictEqual(legacyDb.snapshot()[legacyKey].roles, ["driver"]);
+
   // Guard: driver cannot reserve own return trip; insufficient return seats rolls back outbound too
   assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Drv", phone: postInput().phone, seats: 1 }, nowRt)).error, "The driver already has this trip.");
   assert.strictEqual((await service.reserveSeat(db, { rideId: outPost.rideId, returnRideId: retPost.rideId, name: "Sam", phone: "5559876543", seats: 3 }, nowRt)).ok, false);

@@ -276,7 +276,7 @@ async function touchAudience(tx, e164, name, role, now, p) {
   const id = core.phoneHash16(e164);
   const key = p ? p.audience(id) : ("carpool_private/audience/" + id);
   const prev = await tx.get(key) || { roles: [], smsOptOut: false };
-  const roles = prev.roles.slice();
+  const roles = Array.isArray(prev.roles) ? prev.roles.slice() : [];
   if (roles.indexOf(role) === -1) roles.push(role);
   const next = {
     displayName: name || prev.displayName || "",
