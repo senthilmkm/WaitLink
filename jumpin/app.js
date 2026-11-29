@@ -1995,7 +1995,7 @@
         dropoff.placeholder = "e.g. University City";
         if (draft.dropoff) dropoff.value = draft.dropoff;
         secRes.appendChild(dropoff);
-        secRes.appendChild(el(doc, "p", "hint", "WaitLink will text this number a link to manage their seat, and JumpIn notices."));
+        secRes.appendChild(el(doc, "p", "hint", "JumpIn will text this number a link to manage their seat, and JumpIn notices."));
         if (current.error && current.field !== "name" && current.field !== "phone") secRes.appendChild(el(doc, "p", "error", current.error));
         const cancelForm = el(doc, "button", "textish", "Cancel");
         on(cancelForm, "click", function () { state = Object.assign(ui.reduce(state, { type: "reserve-close" }), { reserveDraft: null }); draw(); });
@@ -2914,7 +2914,7 @@
             secDriver.appendChild(hi);
           });
         }
-        secDriver.appendChild(el(doc, "p", "hint", "WaitLink will text this number a link to manage this trip, and JumpIn notices."));
+        secDriver.appendChild(el(doc, "p", "hint", "JumpIn will text this number a link to manage this trip, and JumpIn notices."));
         mid.appendChild(secDriver);
         }
       } else if (state.mode === "posted") {
