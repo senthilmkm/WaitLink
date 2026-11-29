@@ -3994,6 +3994,50 @@ body.drawer-open {
   }
 }
 
+@media (max-width: 640px) {
+  .hero-title br {
+    display: none;
+  }
+  .hero-simple-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+  .hero-simple-actions .btn-hero-primary,
+  .hero-simple-actions .btn-hero-secondary {
+    width: 100%;
+  }
+  .hero-industry-pills {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.35rem;
+  }
+  .ind-pill {
+    flex: 0 0 auto;
+  }
+  #view-desk .shop-banner > div:last-child {
+    width: 100%;
+  }
+  #view-desk #desk-qr-poster-btn,
+  #view-desk #desk-social-story-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  #view-desk .section-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  #view-desk .section-header h2 {
+    flex: 1 1 100%;
+  }
+  #view-desk #sound-toggle-btn {
+    white-space: nowrap;
+  }
+}
+
 /* ==========================================================================
    Owner Quick-Launch Hub (Simplified Home for Logged-In Shop Owners)
    ========================================================================== */
