@@ -415,6 +415,13 @@
     function groupHorizonDays() {
       return Math.max(1, Math.min(60, Number(groupMeta && groupMeta.horizonDays) || 30));
     }
+    function weekLengthsForHorizon(horizonDays) {
+      const horizon = Math.max(1, Math.min(60, Number(horizonDays) || 30));
+      const choices = [2];
+      if (horizon >= 28) choices.push(4);
+      if (horizon >= 42) choices.push(6);
+      return choices;
+    }
     let platformNotice = { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, maintenanceMessage: "" };
     let driverEditOpen = false;
     let extrasOpen = false;
@@ -2997,8 +3004,10 @@
             });
             secSched.appendChild(daysGrid);
             secSched.appendChild(el(doc, "label", "lbl", "For how long"));
+            const weekChoices = weekLengthsForHorizon(groupHorizonDays());
+            if (weekChoices.indexOf(repeatWeeks) === -1) repeatWeeks = weekChoices[weekChoices.length - 1];
             const wksRow = el(doc, "div", "repeat-wks-seg");
-            [2, 4, 6].forEach(function (w) {
+            weekChoices.forEach(function (w) {
               const wb = el(doc, "button", "repeat-seg-btn" + (repeatWeeks === w ? " active" : ""), w + " wks");
               wb.type = "button";
               on(wb, "click", function () {

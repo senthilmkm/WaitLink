@@ -2803,6 +2803,8 @@ it("creates and cancels Weekly Recurring Rides with tap-to-skip, horizon clamp, 
   mounted.setState(ui.reduce(ui.blank(), { type: "post" }));
   const weeklyBtn = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Weekly"; });
   weeklyBtn._listeners[0]();
+  const defaultWeekLabels = mounted.root.children[1].querySelectorAll("button").filter(function (b) { return / wks$/.test(b.textContent); }).map(function (b) { return b.textContent; });
+  assert.deepStrictEqual(defaultWeekLabels, ["2 wks", "4 wks"]);
   const schedPair = mounted.root.children[1].querySelectorAll("div").find(function (d) { return d.className === "form-pair"; });
   assert.strictEqual(schedPair.children[0].style.display, "none");
   assert.strictEqual(schedPair.style.gridTemplateColumns, "1fr");
@@ -2836,6 +2838,43 @@ it("creates and cancels Weekly Recurring Rides with tap-to-skip, horizon clamp, 
   serCancelBtn._listeners[0]();
   await new Promise(function (r) { setTimeout(r, 0); });
   assert.strictEqual(cancelledSeries.sid, "ser_1");
+
+  function weekLabels(root) {
+    return root.children[1].querySelectorAll("button").filter(function (b) { return / wks$/.test(b.textContent); }).map(function (b) {
+      return b.textContent + (b.className.indexOf("active") !== -1 ? "*" : "");
+    });
+  }
+  function openWeekly(horizonDays) {
+    const w = fakeWindow();
+    w.Intl = { DateTimeFormat: function () { return { resolvedOptions: function () { return { timeZone: "America/New_York" }; } }; } };
+    let gcb = null;
+    w.JumpInCloud = {
+      watchBoard: function () { return function () { }; },
+      watchRide: function () { return function () { }; },
+      watchGroup: function (cb) {
+        gcb = cb;
+        cb({ groupId: "oak", name: "Oak", status: "active", enabled: true, horizonDays: horizonDays });
+        return function () { };
+      }
+    };
+    const m = view.mount(w);
+    m.setState(ui.reduce(ui.blank(), { type: "post" }));
+    m.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Weekly"; })._listeners[0]();
+    return { mounted: m, groupCb: gcb };
+  }
+  assert.deepStrictEqual(weekLabels(openWeekly(45).mounted.root), ["2 wks*", "4 wks", "6 wks"]);
+  assert.deepStrictEqual(weekLabels(openWeekly(42).mounted.root), ["2 wks*", "4 wks", "6 wks"]);
+  assert.deepStrictEqual(weekLabels(openWeekly(41).mounted.root), ["2 wks*", "4 wks"]);
+  assert.deepStrictEqual(weekLabels(openWeekly(28).mounted.root), ["2 wks*", "4 wks"]);
+  assert.deepStrictEqual(weekLabels(openWeekly(27).mounted.root), ["2 wks*"]);
+  assert.deepStrictEqual(weekLabels(openWeekly(7).mounted.root), ["2 wks*"]);
+  const wide = openWeekly(50);
+  wide.mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "6 wks"; })._listeners[0]();
+  assert.ok(weekLabels(wide.mounted.root).indexOf("6 wks*") !== -1);
+  wide.groupCb({ groupId: "oak", name: "Oak", status: "active", enabled: true, horizonDays: 30 });
+  wide.mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "One-time"; })._listeners[0]();
+  wide.mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Weekly"; })._listeners[0]();
+  assert.deepStrictEqual(weekLabels(wide.mounted.root), ["2 wks", "4 wks*"]);
   view.destroy();
 });
 
