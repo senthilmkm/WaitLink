@@ -78,13 +78,14 @@ test("2. Edit Trip End-to-End: Seat Floor, Delta SMS, and 5-Edit Cap", async fun
   assert.strictEqual(badFloor.ok, false);
   assert.strictEqual(badFloor.field, "seats");
 
-  // Seat-only edit sends 0 SMS
+  // Seat change texts the reserved rider once
   const seatOnly = await handlers.call(db, "carpoolEditRide", {
     rideId: posted.rideId, secret: posted.secret, date: w1.date, time: w1.time, seats: 5, note: "East gate"
   }, null, NOW + 3000);
   assert.strictEqual(seatOnly.ok, true);
   assert.strictEqual(seatOnly.ride.seatsLeft, 3);
-  assert.strictEqual((seatOnly.outbox || []).length, 0);
+  assert.strictEqual((seatOnly.outbox || []).length, 1);
+  assert.ok(seatOnly.outbox[0].body.indexOf("Seats 5") !== -1);
 
   // Time + Note edit sends 1 delta SMS
   const timeNote = await handlers.call(db, "carpoolEditRide", {
@@ -240,14 +241,17 @@ test("7. Seat Waitlist: 0 SMS on Join, Single-Segment SMS on Open, and No Duplic
   assert.strictEqual(wl.ok, true);
   assert.strictEqual((wl.outbox || []).length, 0);
 
-  // Driver adds a seat via Edit Trip -> waitlisted rider receives 1 short SMS (< 160 chars)
+  // Adding a seat texts the rider who is already booked and the waitlist. The waitlist text stays one segment.
   const edited = await handlers.call(db, "carpoolEditRide", {
     rideId: posted.rideId, secret: posted.secret, date: w1.date, time: w1.time, seats: 3, note: ""
   }, null, NOW + 2000);
   assert.strictEqual(edited.ok, true);
-  assert.strictEqual((edited.outbox || []).length, 1);
-  assert.ok(edited.outbox[0].body.indexOf("Seat open!") !== -1);
-  assert.ok(edited.outbox[0].body.length <= 160, "Waitlist SMS should stay <= 160 chars");
+  assert.strictEqual((edited.outbox || []).length, 2);
+  const waitText = edited.outbox.find(function (item) { return item.body.indexOf("Seat open!") !== -1; });
+  const riderText = edited.outbox.find(function (item) { return item.body.indexOf("Seats 3") !== -1; });
+  assert.ok(waitText);
+  assert.ok(riderText);
+  assert.ok(waitText.body.length <= 160, "Waitlist SMS should stay <= 160 chars");
 
   // Subsequent seat opening sends 0 duplicate SMS since waitlist was cleared
   const cancelled = await handlers.call(db, "carpoolCancelSeat", {

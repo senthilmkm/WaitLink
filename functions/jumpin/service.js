@@ -1052,39 +1052,76 @@ function editRide(db, input, now) {
     if (fields.seats < bookedSeats) {
       return { ok: false, field: "seats", error: bookedSeats === 1 ? "1 seat is already reserved." : (bookedSeats + " seats are already reserved.") };
     }
+    const nextFrom = fields.from != null ? fields.from : ride.from;
+    const nextTo = fields.to != null ? fields.to : ride.to;
+    const prevDuration = Number(ride.durationMinutes) || 60;
+    const nextDuration = fields.durationMinutes != null ? fields.durationMinutes : prevDuration;
+    const prevCost = Math.round((Number(ride.rideCost) || 0) * 100) / 100;
+    const nextCost = fields.rideCost != null ? Math.round(Number(fields.rideCost) * 100) / 100 : prevCost;
+    const routeChanged = nextFrom !== ride.from || nextTo !== ride.to;
     const timeChanged = depart.departAt !== ride.departAt;
     const seatsChanged = fields.seats !== ride.seatsTotal;
     const noteChanged = fields.note !== (ride.note || "");
     const vehicleChanged = fields.vehicle !== (ride.vehicle || "");
+    const durationChanged = nextDuration !== prevDuration;
+    const costChanged = nextCost !== prevCost;
     const pub = await tx.get(p.ridePublic(ride.rideId)) || core.publicRide(ride, [], []);
-    if (!timeChanged && !seatsChanged && !noteChanged && !vehicleChanged) return { ok: true, unchanged: true, ride: pub };
+    if (!routeChanged && !timeChanged && !seatsChanged && !noteChanged && !vehicleChanged && !durationChanged && !costChanged) return { ok: true, unchanged: true, ride: pub };
     const edits = Number(ride.editCount) || 0;
-    if ((timeChanged || noteChanged) && edits >= 15) return { ok: false, error: "This trip reached the maximum number of edits (15)." };
+    if (edits >= 15) return { ok: false, error: "This trip reached the maximum number of edits (15)." };
     const changes = [];
     const smsParts = [];
+    if (routeChanged) {
+      changes.push("route -> " + nextFrom + " → " + nextTo);
+      smsParts.push("Route " + nextFrom.slice(0, 40) + " → " + nextTo.slice(0, 40));
+    }
     if (timeChanged) {
       const newWhen = core.formatWhen(depart.departAt, tz);
       changes.push("time -> " + newWhen);
       smsParts.push("Time " + newWhen);
     }
-    if (seatsChanged) changes.push("seats -> " + fields.seats);
+    if (seatsChanged) {
+      changes.push("seats -> " + fields.seats);
+      smsParts.push("Seats " + fields.seats);
+    }
+    if (durationChanged) {
+      const durLabel = core.formatDuration(nextDuration);
+      changes.push("duration -> " + durLabel);
+      smsParts.push("Duration " + durLabel);
+    }
+    if (costChanged) {
+      const costLabel = nextCost > 0 ? core.formatCost(nextCost) : "free";
+      changes.push("cost -> " + costLabel);
+      smsParts.push("Cost " + costLabel);
+    }
     if (noteChanged) {
       changes.push(fields.note ? "note updated" : "note cleared");
       smsParts.push(fields.note ? "Note: " + fields.note.slice(0, 60) : "Note cleared");
     }
-    if (vehicleChanged) changes.push(fields.vehicle ? "car -> " + fields.vehicle : "car cleared");
+    if (vehicleChanged) {
+      changes.push(fields.vehicle ? "car -> " + fields.vehicle : "car cleared");
+      smsParts.push(fields.vehicle ? "Car " + fields.vehicle.slice(0, 40) : "Car cleared");
+    }
+    ride.from = nextFrom;
+    ride.to = nextTo;
     ride.departAt = depart.departAt;
     ride.seatsTotal = fields.seats;
     ride.seatsLeft = fields.seats - bookedSeats;
     ride.note = fields.note;
     ride.vehicle = fields.vehicle;
-    if (timeChanged || noteChanged) ride.editCount = edits + 1;
+    ride.durationMinutes = nextDuration;
+    ride.rideCost = nextCost;
+    ride.editCount = edits + 1;
     ride.updatedAt = now;
+    pub.from = ride.from;
+    pub.to = ride.to;
     pub.departAt = ride.departAt;
     pub.seatsTotal = ride.seatsTotal;
     pub.seatsLeft = ride.seatsLeft;
     pub.note = ride.note;
     pub.vehicle = ride.vehicle;
+    pub.durationMinutes = ride.durationMinutes;
+    pub.rideCost = ride.rideCost;
     pub.messages = arr(pub.messages).concat([core.systemMessage("Trip updated: " + changes.join(", ") + ".", now, arr(pub.messages).length + 1)]);
     pub.updatedAt = now;
     if (smsParts.length && activeRiders.length) {

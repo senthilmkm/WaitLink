@@ -1522,22 +1522,24 @@ it("edits a trip atomically, enforces booked seat floor, sends delta SMS, and up
   assert.strictEqual(tooFew.field, "seats");
   assert.ok(tooFew.error.indexOf("2 seats are already reserved") !== -1);
 
-  // No-op returns unchanged with 0 SMS
+  // Same route, duration, and price is still a no-op
   const noop = await handlers.call(db, "carpoolEditRide", {
-    rideId: posted.rideId, secret: posted.secret, date: d1, time: t1, seats: 4, note: "Main gate"
+    rideId: posted.rideId, secret: posted.secret, date: d1, time: t1, seats: 4, note: "Main gate",
+    from: "Town", to: "City", durationMinutes: 60, rideCost: 0
   }, null, baseNow + 2000);
   assert.strictEqual(noop.ok, true);
   assert.strictEqual(noop.unchanged, true);
   assert.strictEqual((noop.outbox || []).length, 0);
 
-  // Seat-only change succeeds with 0 SMS
+  // Seat change texts the rider and keeps the booked floor
   const seatOnly = await handlers.call(db, "carpoolEditRide", {
     rideId: posted.rideId, secret: posted.secret, date: d1, time: t1, seats: 5, note: "Main gate"
   }, null, baseNow + 2000);
   assert.strictEqual(seatOnly.ok, true);
   assert.strictEqual(seatOnly.ride.seatsTotal, 5);
   assert.strictEqual(seatOnly.ride.seatsLeft, 3);
-  assert.strictEqual((seatOnly.outbox || []).length, 0);
+  assert.strictEqual((seatOnly.outbox || []).length, 1);
+  assert.ok(seatOnly.outbox[0].body.indexOf("Seats 5") !== -1);
 
   // Time + note change sends 1 delta SMS to active rider
   const timeNote = await handlers.call(db, "carpoolEditRide", {
@@ -1563,8 +1565,8 @@ it("edits a trip atomically, enforces booked seat floor, sends delta SMS, and up
   assert.strictEqual(overMax.ok, true);
   assert.strictEqual(overMax.ride.note, "");
 
-  // Edit cap (max 15 time/note edits)
-  for (let k = 0; k < 13; k++) {
+  // Edit cap (max 15 changes that text riders). Seat, time, and note edits above used 3.
+  for (let k = 0; k < 12; k++) {
     const step = await handlers.call(db, "carpoolEditRide", {
       rideId: posted.rideId, secret: posted.secret, date: d2, time: t2, seats: 5, note: "Gate " + k
     }, null, baseNow + 4000 + k);
@@ -1582,6 +1584,35 @@ it("edits a trip atomically, enforces booked seat floor, sends delta SMS, and up
     rideId: posted.rideId, secret: posted.secret, date: d2, time: t2, seats: 5, note: "After cancel"
   }, null, baseNow + 5600);
   assert.strictEqual(cancelledEdit.ok, false);
+
+  // Route, duration, and price text the rider and stay on this trip only
+  const routeDb = service.createMemoryDb(seed());
+  const routePost = await service.postRide(routeDb, {
+    name: "Dan", phone: "5552221111", from: "Town", to: "City",
+    date: d1, time: t1, timeZone: tz, seats: 4, note: "Main gate", durationMinutes: 60, rideCost: 0
+  }, baseNow);
+  await service.reserveSeat(routeDb, {
+    rideId: routePost.rideId, name: "Eva", phone: "5553334444", seats: 1
+  }, baseNow + 1000);
+  const routeEdit = await handlers.call(routeDb, "carpoolEditRide", {
+    rideId: routePost.rideId, secret: routePost.secret, date: d1, time: t1, seats: 4, note: "Main gate",
+    from: "Library", to: "Office", durationMinutes: 90, rideCost: 5
+  }, null, baseNow + 2000);
+  assert.strictEqual(routeEdit.ok, true);
+  assert.strictEqual(routeEdit.ride.from, "Library");
+  assert.strictEqual(routeEdit.ride.to, "Office");
+  assert.strictEqual(routeEdit.ride.durationMinutes, 90);
+  assert.strictEqual(routeEdit.ride.rideCost, 5);
+  assert.strictEqual(routeEdit.ride.returnRideId || "", "");
+  assert.strictEqual((routeEdit.outbox || []).length, 1);
+  assert.ok(routeEdit.outbox[0].body.indexOf("Route Library → Office") !== -1);
+  assert.ok(routeEdit.outbox[0].body.indexOf("Duration 1.5 hrs") !== -1);
+  assert.ok(routeEdit.outbox[0].body.indexOf("Cost $5") !== -1);
+  assert.ok(routeEdit.outbox[0].body.indexOf("Time ") === -1);
+  const routeSame = await handlers.call(routeDb, "carpoolEditRide", {
+    rideId: routePost.rideId, secret: routePost.secret, date: d1, time: t1, seats: 4, note: "Main gate"
+  }, null, baseNow + 3000);
+  assert.strictEqual(routeSame.unchanged, true);
 
   // UI flow: Edit trip -> Save changes -> Cancel
   const win = fakeWindow();
@@ -1611,6 +1642,10 @@ it("edits a trip atomically, enforces booked seat floor, sends delta SMS, and up
   assert.strictEqual(mounted.getState().editOpen, true);
   const sheet = mounted.root.children[3];
   assert.strictEqual(sheet.id, "jumpin-sheet");
+  ["from", "to", "durationMinutes", "rideCost", "note"].forEach(function (name) {
+    assert.ok(sheet.querySelectorAll("input").find(function (i) { return i.name === name; }), name);
+  });
+  assert.ok(sheet.querySelectorAll("button").find(function (b) { return b.attrs && b.attrs["aria-label"] === "Swap From and To"; }));
   const noteInput = sheet.querySelectorAll("input").find(function (i) { return i.name === "note"; });
   noteInput.value = "Updated spot";
   sheet.querySelectorAll("button").find(function (b) { return b.textContent === "Save changes"; })._listeners[0]();
@@ -2551,6 +2586,10 @@ it("tracks driver completed trip count (only with active riders) and validates/r
   assert.strictEqual(core.postErrors({ name: "Ali", phone: "5552345678", from: "North", to: "South", date: "2026-11-30", time: "08:00", seats: 2, vehicle: longVeh }).field, "vehicle");
   assert.strictEqual(core.claimErrors({ name: "Ali", phone: "5552345678", seats: 2, vehicle: longVeh }, 1).field, "vehicle");
   assert.strictEqual(core.editErrors({ date: "2026-11-30", time: "08:00", seats: 2, vehicle: longVeh }).field, "vehicle");
+  assert.strictEqual(core.editErrors({ date: "2026-11-30", time: "08:00", seats: 2, from: "A", to: "Office" }).field, "from");
+  assert.strictEqual(core.editErrors({ date: "2026-11-30", time: "08:00", seats: 2, from: "Library", to: "Office", durationMinutes: 10 }).field, "durationMinutes");
+  assert.strictEqual(core.editErrors({ date: "2026-11-30", time: "08:00", seats: 2, from: "Library", to: "Office", rideCost: 900 }).field, "rideCost");
+  assert.strictEqual(core.editErrors({ date: "2026-11-30", time: "08:00", seats: 2, from: "Library", to: "Office", durationMinutes: 90, rideCost: "5" }).value.rideCost, 5);
 
   // 2. Backend: postRide stores vehicle, completeTrip increments driverTripCount, subsequent postRide & claimRideRequest carry driverTripCount
   const db = service.createMemoryDb({ "settings/carpool_config": enabledConfig(), "carpool_platform/config": { needARideEnabled: true } });

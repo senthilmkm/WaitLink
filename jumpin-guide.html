@@ -1017,10 +1017,10 @@
             </tr>
             <tr>
               <td><span class="tag tag-open">Driver Flow</span></td>
-              <td>Edit trip details (time or pickup note changed)</td>
+              <td>Edit trip details (route, time, seats, duration, cost, car, or pickup note)</td>
               <td><strong>All Active Riders</strong></td>
-              <td><code>JumpIn update (From-To): Time &lt;When&gt;; Note: &lt;Note&gt;. &lt;link&gt;</code> (only sent if time or note changes; seat-count-only edits send 0 SMS).</td>
-              <td>Public <code>view=ride</code> link; capped at 15 time/note edits per trip.</td>
+              <td><code>JumpIn update (From-To): Route &lt;From → To&gt;; Time &lt;When&gt;; Seats &lt;N&gt;; Duration &lt;Dur&gt;; Cost &lt;$&gt;; Car &lt;Car&gt;; Note: &lt;Note&gt;. &lt;link&gt;</code> (names only the fields that changed).</td>
+              <td>Public <code>view=ride</code> link; capped at 15 edits per trip.</td>
             </tr>
             <tr>
               <td><span class="tag tag-open">Driver Flow</span></td>

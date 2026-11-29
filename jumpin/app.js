@@ -304,6 +304,7 @@
       "#jumpin-root .hero-group-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:999px;background:linear-gradient(135deg,#0891b2 0%,#0e7490 100%);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.01em;box-shadow:0 2px 8px rgba(8,145,178,.22)}",
       "@media (min-width:701px){#jumpin-root .hero-start-pill{display:none}}",
       "#jumpin-root .chip-btn{background:var(--bg-input,#f8fafc);color:var(--primary,#0891b2);border:1px solid var(--border-color,#cbd5e1);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;min-height:30px;cursor:pointer}",
+      "#jumpin-sheet .chip-row{margin:0 0 12px}#jumpin-sheet .chip-btn{margin:0}",
       "#jumpin-root .chip-btn.active{background:var(--primary,#0891b2);border-color:var(--primary,#0891b2);color:#fff;box-shadow:0 2px 8px rgba(8,145,178,.22)}",
       "#jumpin-root .dt-pill{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin:0 0 8px;padding:0 14px;border:1.5px solid transparent;border-radius:12px;background:#f3f4f6;color:var(--text-main,#0f172a);font-size:15px;font-weight:600;text-align:left;cursor:pointer;transition:background-color .15s,border-color .15s}",
       "#jumpin-root .dt-pill.open{border-color:var(--primary,#0891b2);background:#ecfeff}",
@@ -889,6 +890,58 @@
       const tz = ride.timeZone || (win.Intl && win.Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
       const bookedSeats = (ride.riders || []).reduce(function (sum, r) { return sum + (Number(r.seats) || 1); }, 0);
       sheet.appendChild(el(doc, "p", "", "Edit trip details"));
+      const fromIn = el(doc, "input");
+      fromIn.name = "from";
+      fromIn.type = "text";
+      fromIn.maxLength = 80;
+      fromIn.placeholder = "Library";
+      fromIn.value = draft.from != null ? draft.from : (ride.from || "");
+      const toIn = el(doc, "input");
+      toIn.name = "to";
+      toIn.type = "text";
+      toIn.maxLength = 80;
+      toIn.placeholder = "Office";
+      toIn.value = draft.to != null ? draft.to : (ride.to || "");
+      const recent = loadRecentRoutes();
+      if (recent.length) {
+        const rRow = el(doc, "div", "chip-row");
+        recent.forEach(function (rt) {
+          const rb = el(doc, "button", "chip-btn", rt.from + " → " + rt.to);
+          rb.type = "button";
+          on(rb, "click", function () {
+            fromIn.value = rt.from;
+            toIn.value = rt.to;
+          });
+          rRow.appendChild(rb);
+        });
+        sheet.appendChild(rRow);
+      }
+      sheet.appendChild(el(doc, "label", "lbl", "From"));
+      if (state.error && state.field === "from") fromIn.className = "input-invalid";
+      sheet.appendChild(fromIn);
+      if (state.error && state.field === "from") sheet.appendChild(el(doc, "p", "error", state.error));
+      const toHead = el(doc, "div");
+      toHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:0 0 4px;";
+      const toLbl = el(doc, "label", "lbl", "To");
+      toLbl.style.margin = "0";
+      toHead.appendChild(toLbl);
+      const swapBtn = el(doc, "button", "chip-btn", "⇅ Swap");
+      swapBtn.type = "button";
+      swapBtn.style.cssText = "min-height:28px;margin:0;padding:2px 10px;font-size:12px;";
+      swapBtn.setAttribute("aria-label", "Swap From and To");
+      on(swapBtn, "click", function () {
+        const tmp = fromIn.value;
+        fromIn.value = toIn.value;
+        toIn.value = tmp;
+        const tmpPh = fromIn.placeholder;
+        fromIn.placeholder = toIn.placeholder;
+        toIn.placeholder = tmpPh;
+      });
+      toHead.appendChild(swapBtn);
+      sheet.appendChild(toHead);
+      if (state.error && state.field === "to") toIn.className = "input-invalid";
+      sheet.appendChild(toIn);
+      if (state.error && state.field === "to") sheet.appendChild(el(doc, "p", "error", state.error));
       const editPair = el(doc, "div", "form-pair");
       const editDateCol = el(doc, "div");
       const editTimeCol = el(doc, "div");
@@ -917,15 +970,71 @@
       const curLeft = ride.seatsLeft != null ? Number(ride.seatsLeft) : Math.max(0, (Number(ride.seatsTotal) || 1) - bookedSeats);
       const maxLeft = Math.max(0, maxSeats - bookedSeats);
       const minLeft = bookedSeats > 0 ? 0 : 1;
-      sheet.appendChild(el(doc, "label", "lbl", bookedSeats > 0 ? "Seats left" : "Total seats"));
-      buildSeatStepper(doc, sheet, "seatsLeft", minLeft, maxLeft, draft.seatsLeft != null ? draft.seatsLeft : curLeft, function (v) {
+      const capPair = el(doc, "div", "form-pair");
+      const seatsCell = el(doc, "div");
+      seatsCell.appendChild(el(doc, "label", "lbl", bookedSeats > 0 ? "Seats left" : "Total seats"));
+      buildSeatStepper(doc, seatsCell, "seatsLeft", minLeft, maxLeft, draft.seatsLeft != null ? draft.seatsLeft : curLeft, function (v) {
         if (bookedSeats > 0) return v === 0 ? "0 (Full)" : (v === 1 ? "1 seat left" : v + " seats left");
         return v === 1 ? "1 seat" : v + " seats";
       });
+      if (seatsCell.lastChild) seatsCell.lastChild.style.marginBottom = "0";
+      capPair.appendChild(seatsCell);
+      const durCell = el(doc, "div");
+      durCell.appendChild(el(doc, "label", "lbl", "Estimated duration"));
+      const dur = el(doc, "input");
+      dur.type = "hidden";
+      dur.name = "durationMinutes";
+      let durMins = Number(draft.durationMinutes != null ? draft.durationMinutes : (ride.durationMinutes || 60));
+      if (!Number.isFinite(durMins)) durMins = 60;
+      durMins = Math.max(15, Math.min(900, Math.round(durMins)));
+      dur.value = String(durMins);
+      const stepper = el(doc, "div", "dur-stepper");
+      stepper.style.marginBottom = "0";
+      const minusDur = el(doc, "button", "dur-btn", "−");
+      minusDur.type = "button";
+      minusDur.setAttribute("aria-label", "Decrease duration by 30 minutes");
+      const durReadout = el(doc, "div", "dur-val");
+      const plusDur = el(doc, "button", "dur-btn", "+");
+      plusDur.type = "button";
+      plusDur.setAttribute("aria-label", "Increase duration by 30 minutes");
+      function syncDur(next) {
+        const stored = Number(draft.durationMinutes != null ? draft.durationMinutes : ride.durationMinutes);
+        const keepShort = Number.isFinite(stored) && stored < 30 && next <= stored;
+        durMins = keepShort ? Math.max(15, Math.round(next)) : Math.max(30, Math.min(900, next));
+        dur.value = String(durMins);
+        durReadout.textContent = core.formatDuration(durMins);
+        minusDur.disabled = durMins <= 30;
+        plusDur.disabled = durMins >= 900;
+      }
+      on(minusDur, "click", function () { syncDur(durMins - 30); });
+      on(plusDur, "click", function () { syncDur(durMins + 30); });
+      stepper.appendChild(minusDur);
+      stepper.appendChild(durReadout);
+      stepper.appendChild(plusDur);
+      durCell.appendChild(dur);
+      durCell.appendChild(stepper);
+      syncDur(durMins);
+      capPair.appendChild(durCell);
+      sheet.appendChild(capPair);
       if (bookedSeats > 0) {
         sheet.appendChild(el(doc, "p", "hint", (bookedSeats === 1 ? "1 seat already reserved" : bookedSeats + " seats already reserved") + " · max " + maxSeats + " total."));
       }
       if (state.error && state.field === "seats") sheet.appendChild(el(doc, "p", "error", state.error));
+      if (state.error && state.field === "durationMinutes") sheet.appendChild(el(doc, "p", "error", state.error));
+      sheet.appendChild(el(doc, "label", "lbl", "Ride cost per seat, optional"));
+      const costIn = el(doc, "input");
+      costIn.name = "rideCost";
+      costIn.type = "number";
+      costIn.min = "0";
+      costIn.max = "500";
+      costIn.step = "0.01";
+      costIn.inputMode = "decimal";
+      costIn.placeholder = "Free (or e.g. 5)";
+      if (draft.rideCost != null && draft.rideCost !== "") costIn.value = draft.rideCost;
+      else if (Number(ride.rideCost) > 0) costIn.value = String(ride.rideCost);
+      if (state.error && state.field === "rideCost") costIn.className = "input-invalid";
+      sheet.appendChild(costIn);
+      if (state.error && state.field === "rideCost") sheet.appendChild(el(doc, "p", "error", state.error));
       sheet.appendChild(el(doc, "label", "lbl", "Car / Color, optional"));
       const vehIn = el(doc, "input");
       vehIn.name = "vehicle";
@@ -947,7 +1056,7 @@
       sheet.appendChild(noteIn);
       if (state.error && state.field === "note") sheet.appendChild(el(doc, "p", "error", state.error));
       if (bookedSeats > 0) {
-        sheet.appendChild(el(doc, "p", "hint", "Reserved riders get a short SMS if time or pickup note changes."));
+        sheet.appendChild(el(doc, "p", "hint", "Riders on this trip get a text when you save a change."));
       }
       if (state.error && !state.field) sheet.appendChild(el(doc, "p", "error", state.error));
       const editRow = el(doc, "div", "action-row row-split");
@@ -992,6 +1101,7 @@
               state = ui.reduce(state, { type: "fail", field: result && result.field, error: (result && result.error) || "Could not update trip. Check the connection and try again." });
               state.editDraft = values;
             } else {
+              if (values.from && values.to) saveRecentRoute(values.from, values.to);
               const updatedRide = Object.assign({}, state.ride, result.ride || {});
               state = Object.assign(ui.reduce(state, { type: "ride", ride: updatedRide, role: "driver" }), {
                 ride: updatedRide,

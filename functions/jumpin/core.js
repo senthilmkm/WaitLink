@@ -343,7 +343,31 @@
     if (note.error) return { field: "note", error: note.error };
     const vehicle = vehicleValue(fields.vehicle);
     if (vehicle.error) return { field: "vehicle", error: vehicle.error };
-    return { value: { date: String(fields.date), time: String(fields.time), seats: seats, note: note.value, vehicle: vehicle.value } };
+    const value = { date: String(fields.date), time: String(fields.time), seats: seats, note: note.value, vehicle: vehicle.value };
+    if (fields.from != null || fields.to != null) {
+      const from = placeError(fields.from, "Enter where you are leaving from.");
+      if (from.error) return { field: "from", error: from.error };
+      const to = placeError(fields.to, "Enter where you are going.");
+      if (to.error) return { field: "to", error: to.error };
+      value.from = from.value;
+      value.to = to.value;
+    }
+    if (fields.durationMinutes != null && fields.durationMinutes !== "") {
+      const durationMinutes = Number(fields.durationMinutes);
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 900) {
+        return { field: "durationMinutes", error: "Choose an estimated trip duration." };
+      }
+      value.durationMinutes = durationMinutes;
+    }
+    if (fields.rideCost != null) {
+      const rawCost = String(fields.rideCost).replace(/^\s*\$/, "").trim();
+      const rideCost = rawCost === "" ? 0 : Math.round(Number(rawCost) * 100) / 100;
+      if (!Number.isFinite(rideCost) || rideCost < 0 || rideCost > 500) {
+        return { field: "rideCost", error: "Enter a dollar amount from 0 to 500." };
+      }
+      value.rideCost = rideCost;
+    }
+    return { value: value };
   }
 
   const MAX_RECURRING_WEEKS = 6;
