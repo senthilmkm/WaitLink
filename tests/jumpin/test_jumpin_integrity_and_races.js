@@ -264,6 +264,9 @@ test("8. Need a Ride: Feature Flag, Concurrent Claim Race, and Single-Segment SM
   const adminHtml = fs.readFileSync(path.join(ROOT, "jumpin-admin.html"), "utf8");
   const adminJs = fs.readFileSync(path.join(ROOT, "jumpin-admin.js"), "utf8");
   assert.ok(adminHtml.indexOf("jumpin-feat-need-ride") !== -1, "jumpin-admin.html must have Need a Ride toggle");
+  assert.ok(adminHtml.indexOf("jumpin-daily-used") !== -1, "Daily text cap must show a used count");
+  assert.ok(adminHtml.indexOf("jumpin-plat-cap-used") !== -1, "Platform daily cap must show a used count");
+  assert.ok(adminJs.indexOf("jumpin-daily-used") !== -1 && adminJs.indexOf("jumpin-plat-cap-used") !== -1, "Admin script must fill both used counts");
   assert.ok(adminJs.indexOf("needARideEnabled") !== -1, "jumpin-admin.js must persist needARideEnabled");
 
   const db = service.createMemoryDb({ "settings/carpool_config": { enabled: true } });

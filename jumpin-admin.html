@@ -168,6 +168,9 @@
     .admin-msg-head { font-size: 12px; font-weight: 600; color: #0369a1; margin-bottom: 2px; }
     .admin-settings-grid { display: grid; grid-template-columns: 1fr; gap: 0 18px; }
     @media (min-width: 760px) { .admin-settings-grid { grid-template-columns: 1fr 1fr; } }
+    .admin-cap-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .admin-cap-row input { flex: 1 1 auto; min-width: 0; width: auto; margin-top: 0; }
+    .admin-cap-used { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: #475569; white-space: nowrap; }
     @keyframes admin-spin { to { transform: rotate(360deg); } }
     .admin-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: admin-spin .7s linear infinite; vertical-align: middle; margin-right: 8px; opacity: .85; }
     .admin-signin-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 16px; }
@@ -422,7 +425,7 @@
             </select>
           </label>
           <label title="Comma-separated Google emails allowed to sign in to JumpIn Admin (primary admin is always kept)."><span class="tip">Admin sign-in emails</span><input id="jumpin-admin-emails" value="senthil930@gmail.com"></label>
-          <label title="Maximum total SMS messages JumpIn can send across all users in one day."><span class="tip">Daily text cap</span><input id="jumpin-daily" inputmode="numeric" value="200"></label>
+          <label title="Maximum total SMS messages JumpIn can send across all users in one day."><span class="tip">Daily text cap</span><span class="admin-cap-row"><input id="jumpin-daily" inputmode="numeric" value="200"><span class="admin-cap-used" id="jumpin-daily-used">Used: 0</span></span></label>
           <label title="Maximum number of seats a driver can offer when posting a new trip."><span class="tip">Seats on a new trip</span><input id="jumpin-seats" inputmode="numeric" value="6"></label>
           <label title="How many days into the future a driver can schedule a trip."><span class="tip">Days ahead</span><input id="jumpin-horizon" inputmode="numeric" value="30"></label>
           <label title="Maximum number of in-app messages allowed in one trip's Trip Updates thread."><span class="tip">Messages on a trip</span><input id="jumpin-messages" inputmode="numeric" value="20"></label>
@@ -543,7 +546,7 @@
                 <option value="no">No (maintenance pause)</option>
               </select>
             </label>
-            <label>Platform Daily SMS Cap<input id="jumpin-plat-cap" inputmode="numeric" value="2000"></label>
+            <label>Platform Daily SMS Cap<span class="admin-cap-row"><input id="jumpin-plat-cap" inputmode="numeric" value="2000"><span class="admin-cap-used" id="jumpin-plat-cap-used">Used: 0</span></span></label>
             <label>Max Groups per Email<input id="jumpin-plat-max-groups" type="number" min="1" max="20" step="1" inputmode="numeric" value="1"></label>
             <label class="admin-full-span">Platform Admin Sign-in Emails (comma-separated)<input id="jumpin-plat-super-emails" type="text" placeholder="senthil930@gmail.com, co-admin@email.com"></label>
             <p class="admin-note muted admin-full-span" style="margin:-6px 0 8px;">These Google accounts can sign in as Platform Admin and manage all groups. Primary owner (senthil930@gmail.com) cannot be removed.</p>
@@ -719,6 +722,6 @@
   <script src="/jumpin/core.js?v=20261126j"></script>
   <script src="/jumpin/cloud.js?v=20261126j"></script>
   <script src="/jumpin/admin-state.js?v=20261126j"></script>
-  <script src="/jumpin-admin.js?v=20261126j"></script>
+  <script src="/jumpin-admin.js?v=20261129h"></script>
 </body>
 </html>

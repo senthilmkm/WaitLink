@@ -298,7 +298,10 @@
     text(doc.getElementById("jumpin-count"), state.pendingConfirm ? (state.count + " people. " + state.left + " texts left today.") : "");
     const send = doc.getElementById("jumpin-send");
     if (send) send.hidden = !admin.canSend(state);
-    if (lists && lists.config) text(doc.getElementById("jumpin-sms-today"), "Texts sent today: " + (lists.config.dailySmsSent || 0));
+    if (lists && lists.config) {
+      text(doc.getElementById("jumpin-sms-today"), "Texts sent today: " + (lists.config.dailySmsSent || 0));
+      text(doc.getElementById("jumpin-daily-used"), "Used: " + (lists.config.dailySmsSent || 0));
+    }
     const searchNode = doc.getElementById("jumpin-search");
     const q = searchNode && searchNode.value ? searchNode.value.trim().toLowerCase() : "";
     const filterBy = function (arr) { return (arr || []).filter(function (r) { return matchesQuery(r, q); }); };
@@ -733,6 +736,7 @@
           const fNeedRide = page.getElementById("jumpin-feat-need-ride");
           if (pEn) pEn.value = groupsData.platform.platformEnabled === false ? "no" : "yes";
           if (pCap) pCap.value = String(groupsData.platform.platformDailySmsCap != null ? groupsData.platform.platformDailySmsCap : 2000);
+          text(page.getElementById("jumpin-plat-cap-used"), "Used: " + (groupsData.platform.dailySmsSent || 0));
           if (pMaxGroups) pMaxGroups.value = String(groupsData.platform.maxGroupsPerAccount != null ? groupsData.platform.maxGroupsPerAccount : 1);
           if (pSuper) pSuper.value = (groupsData.platform.superAdminEmails || []).join(", ");
           if (pEmail) pEmail.value = groupsData.platform.platformAdminEmail || "";
