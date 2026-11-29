@@ -2915,6 +2915,45 @@ function claimRideRequest(db, input, now, rng) {
   });
 }
 
+function updateRideRequest(db, input, now) {
+  const seats = Number(input && input.seats);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 6) {
+    return Promise.resolve({ ok: false, field: "seats", error: "Choose seats from 1 to 6." });
+  }
+  return db.runTransaction(async function (tx) {
+    const p = pathsFor(gidOf(input));
+    const gErr = await groupAccessError(tx, p);
+    if (gErr) return { ok: false, error: gErr };
+    const platform = await loadPlatformConfig(tx, now);
+    if (!platform.platformEnabled) return { ok: false, error: platform.maintenanceMessage || "JumpIn is temporarily paused for maintenance." };
+    if (!platform.needARideEnabled) return { ok: false, error: "Need a Ride is currently disabled." };
+    const config = await loadConfig(tx, now, p);
+    if (!config.enabled) return { ok: false, error: "JumpIn is not open yet." };
+    const ride = await tx.get(p.ridePrivate(input && input.rideId));
+    if (!ride || ride.kind !== "request") return { ok: false, error: "This ride request is not available." };
+    if (!input || !core.timingSafeEqual(core.sha256Hex(input.secret || ""), ride.requesterSecretHash || "")) {
+      return { ok: false, error: "That manage link is not valid." };
+    }
+    if (ride.status !== "open" && ride.status !== "pending") return { ok: false, error: "This ride request is no longer open." };
+    if (ride.departAt <= now) return { ok: false, error: "This trip has already left." };
+    if (seats > config.maxSeats) return { ok: false, field: "seats", error: "Choose seats from 1 to " + config.maxSeats + "." };
+    const prevPub = await tx.get(p.ridePublic(ride.rideId)) || core.publicRide(ride, [], []);
+    if (seats === (Number(ride.seatsRequested) || 1)) return { ok: true, already: true, ride: prevPub, seatsRequested: seats };
+    ride.seatsRequested = seats;
+    ride.seatsLeft = seats;
+    ride.seatsTotal = seats;
+    ride.updatedAt = now;
+    prevPub.seatsRequested = seats;
+    prevPub.seatsLeft = seats;
+    prevPub.seatsTotal = seats;
+    prevPub.updatedAt = now;
+    tx.set(p.ridePrivate(ride.rideId), ride);
+    tx.set(p.ridePublic(ride.rideId), sealPublic(prevPub));
+    await rememberRide(tx, ride, [], p);
+    return { ok: true, ride: prevPub, seatsRequested: seats };
+  });
+}
+
 function cancelRideRequest(db, input, now) {
   return db.runTransaction(async function (tx) {
     const p = pathsFor(gidOf(input));
@@ -3266,6 +3305,7 @@ module.exports = {
   cancelSeries: cancelSeries,
   postRideRequest: postRideRequest,
   claimRideRequest: claimRideRequest,
+  updateRideRequest: updateRideRequest,
   cancelRideRequest: cancelRideRequest,
   reserveSeat: reserveSeat,
   updateSeat: updateSeat,

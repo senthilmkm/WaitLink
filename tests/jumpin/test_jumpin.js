@@ -2087,6 +2087,15 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   assert.strictEqual((await handlers.call(db, "carpoolClaimRideRequest", { rideId: reqPosted.rideId, name: "Dan", phone: "5557778888", seats: 4 }, null, baseNow + 40)).ok, false);
   // Cancel request flow + error branches
   const req2 = await handlers.call(db, "carpoolPostRideRequest", { name: "Eva", phone: "5556667777", from: "Park", to: "Mall", date: d1, time: t1, timeZone: tz, seats: 1 }, null, baseNow + 50);
+  assert.strictEqual((await handlers.call(db, "carpoolUpdateRideRequest", { rideId: req2.rideId, secret: "wrong", seats: 2 }, null, baseNow + 52)).ok, false);
+  assert.strictEqual((await handlers.call(db, "carpoolUpdateRideRequest", { rideId: req2.rideId, secret: req2.secret, seats: 9 }, null, baseNow + 53)).field, "seats");
+  const updReq = await handlers.call(db, "carpoolUpdateRideRequest", { rideId: req2.rideId, secret: req2.secret, seats: 3 }, null, baseNow + 54);
+  assert.strictEqual(updReq.ok, true);
+  assert.strictEqual(updReq.ride.seatsRequested, 3);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + req2.rideId].seatsLeft, 3);
+  assert.strictEqual((await handlers.call(db, "carpoolUpdateRideRequest", { rideId: req2.rideId, secret: req2.secret, seats: 2 }, null, baseNow + 5 * core.DAY_MS)).ok, false);
+  assert.strictEqual(db.snapshot()["carpool_public/rides/" + req2.rideId].seatsRequested, 3);
+  assert.strictEqual((await handlers.call(db, "carpoolUpdateRideRequest", { rideId: reqPosted.rideId, secret: reqPosted.secret, seats: 2 }, null, baseNow + 55)).ok, false);
   assert.strictEqual((await handlers.call(db, "carpoolCancelRideRequest", { rideId: req2.rideId, secret: "wrong" }, null, baseNow + 60)).ok, false);
   assert.strictEqual((await handlers.call(db, "carpoolCancelRideRequest", { rideId: req2.rideId, secret: req2.secret }, null, baseNow + 70)).ok, true);
   assert.strictEqual((await handlers.call(db, "carpoolCancelRideRequest", { rideId: req2.rideId, secret: req2.secret }, null, baseNow + 80)).already, true);
@@ -2097,6 +2106,9 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   assert.strictEqual((await handlers.call(db, "carpoolClaimRideRequest", { rideId: req3.rideId, name: "Alex", phone: "5558889999", seats: 7 }, null, baseNow + 99)).field, "seats");
   const max2Db = service.createMemoryDb({ "settings/carpool_config": enabledConfig({ maxSeats: 2 }), "carpool_platform/config": { platformEnabled: true, needARideEnabled: true } });
   assert.strictEqual((await handlers.call(max2Db, "carpoolPostRideRequest", { name: "Zoe", phone: "5553339999", from: "Lib", to: "Mall", date: d1, time: t1, timeZone: tz, seats: 3 }, null, baseNow)).field, "seats");
+  const maxReq = await handlers.call(max2Db, "carpoolPostRideRequest", { name: "Zoe", phone: "5553334444", from: "Lib", to: "Mall", date: d1, time: t1, timeZone: tz, seats: 1 }, null, baseNow);
+  assert.strictEqual((await handlers.call(max2Db, "carpoolUpdateRideRequest", { rideId: maxReq.rideId, secret: maxReq.secret, seats: 3 }, null, baseNow + 10)).field, "seats");
+  assert.strictEqual((await handlers.call(max2Db, "carpoolUpdateRideRequest", { rideId: maxReq.rideId, secret: maxReq.secret, seats: 2 }, null, baseNow + 11)).ok, true);
   const disPlat = service.createMemoryDb(Object.assign(seed(), { "carpool_platform/config": { platformEnabled: false, needARideEnabled: true } }));
   assert.strictEqual((await handlers.call(disPlat, "carpoolPostRideRequest", { name: "Zoe", phone: "5553339999", from: "Lib", to: "Mall", date: d1, time: t1, timeZone: tz, seats: 1 }, null, baseNow)).ok, false);
   assert.strictEqual((await handlers.call(disPlat, "carpoolClaimRideRequest", { rideId: "x", name: "Alex", phone: "5558889999", seats: 3 }, null, baseNow)).ok, false);
@@ -2206,6 +2218,7 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   assert.strictEqual(mounted.getState().role, "requester");
   assert.strictEqual(mounted.getState().notice, "Ride request posted.");
   assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "✕ Cancel request"; }));
+  assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Share request");
 
   // Public visitor views request -> verifies request recovery link only, recovery shows "Text me a link" (not "I can drive"), then taps "I can drive", exercises duration stepper, submits claimRequestSheet
   mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: reqCardRide, role: "" }), { ride: reqCardRide, when: "Tomorrow" }));
@@ -2267,7 +2280,25 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   assert.ok(reqCopyBtn);
   reqCopyBtn._listeners[0]();
   assert.strictEqual(reqCopyBtn.textContent, "✓");
-  assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Share on WhatsApp");
+  assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Close");
+  assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share request"; }));
+  assert.strictEqual(mounted.root.querySelectorAll("button").some(function (b) {
+    const own = String(b.textContent || "");
+    const nested = (b.children || []).map(function (c) { return String(c.textContent || ""); }).join(" ");
+    return (own + " " + nested).indexOf("WhatsApp") !== -1;
+  }), false);
+  const seat3 = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.attrs && b.attrs["aria-label"] === "3 seats"; });
+  assert.ok(seat3);
+  let savedSeats = 0;
+  mockCloud.updateRideRequest = function (id, secret, seats) {
+    savedSeats = seats;
+    return Promise.resolve({ ok: true, ride: Object.assign({}, reqCardRide, { seatsRequested: seats, seatsLeft: seats, seatsTotal: seats }) });
+  };
+  seat3._listeners[0]();
+  mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Update seats"; })._listeners[0]();
+  await new Promise(function (resolve) { setTimeout(resolve, 0); });
+  assert.strictEqual(savedSeats, 3);
+  assert.strictEqual(mounted.getState().notice, "Seats updated.");
   const origCancelReq = mockCloud.cancelRideRequest;
   mockCloud.cancelRideRequest = function () { return Promise.resolve({ ok: false, error: "That manage link is not valid." }); };
   mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "✕ Cancel request"; })._listeners[0]();

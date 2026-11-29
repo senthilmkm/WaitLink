@@ -12,6 +12,7 @@ function call(db, name, data, auth, now) {
   if (name === "carpoolCancelSeries") return service.cancelSeries(db, body, now);
   if (name === "carpoolPostRideRequest") return service.postRideRequest(db, body, now);
   if (name === "carpoolClaimRideRequest") return service.claimRideRequest(db, body, now);
+  if (name === "carpoolUpdateRideRequest") return service.updateRideRequest(db, body, now);
   if (name === "carpoolCancelRideRequest") return service.cancelRideRequest(db, body, now);
   if (name === "carpoolReserveSeat") return service.reserveSeat(db, body, now);
   if (name === "carpoolUpdateSeat") return service.updateSeat(db, body, now);

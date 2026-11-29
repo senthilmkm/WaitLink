@@ -2189,6 +2189,41 @@
       if (ride.kind === "request" && current.status === "open") {
         if (current.role === "requester") {
           secTop.appendChild(el(doc, "p", "muted", "Waiting for a driver — share this link so a driver can offer a ride."));
+          const requestDeparted = !!(ride.departAt && Date.now() >= ride.departAt);
+          if (!requestDeparted && cloud && cloud.updateRideRequest && cloud.seatSecretFor && cloud.seatSecretFor(ride)) {
+            const seatMax = Math.max(1, groupMaxSeats());
+            const currentSeats = Math.min(seatMax, Math.max(1, Number(ride.seatsRequested) || 1));
+            secTop.appendChild(el(doc, "label", "lbl", "Seats needed"));
+            const seatInput = buildSeatPills(doc, secTop, "requestSeats", seatMax, currentSeats);
+            const seatRow = el(doc, "div", "action-row");
+            const saveSeats = el(doc, "button", "textish");
+            saveSeats.type = "button";
+            spinText(doc, saveSeats, state.busy && state.busyAction === "request-seats", "Updating…", "Update seats", true);
+            on(saveSeats, "click", function () {
+              const nextSeats = Number(seatInput.value || currentSeats);
+              if (!cloud || nextSeats === currentSeats) return;
+              state.busy = true;
+              state.busyAction = "request-seats";
+              draw();
+              cloud.updateRideRequest(ride.rideId, cloud.seatSecretFor(ride), nextSeats).then(function (result) {
+                state.busy = false;
+                state.busyAction = "";
+                if (!result || result.ok === false) state = ui.reduce(state, { type: "fail", error: (result && result.error) || "Could not update seats. Check the connection and try again." });
+                else {
+                  const nextRide = Object.assign({}, ride, result.ride || {}, { seatsRequested: nextSeats, seatsLeft: nextSeats, seatsTotal: nextSeats });
+                  state = Object.assign(ui.reduce(state, { type: "ride", ride: nextRide, role: "requester" }), { ride: nextRide, rides: state.rides || [], when: current.when, link: current.link, notice: "Seats updated." });
+                }
+                draw();
+              }, function () {
+                state.busy = false;
+                state.busyAction = "";
+                state = ui.reduce(state, { type: "fail", error: "Could not update seats. Check the connection and try again." });
+                draw();
+              });
+            });
+            seatRow.appendChild(saveSeats);
+            secTop.appendChild(seatRow);
+          }
           const reqShareUrl = current.link || (cloud && cloud.publicRideUrl && ride.rideId ? cloud.publicRideUrl(ride.rideId) : "");
           if (reqShareUrl) {
             const linkRow = el(doc, "div", "link-row link-row-inline");
@@ -3498,10 +3533,12 @@
       if (state.mode === "ride" && state.ride && state.ride.kind === "request" && !state.recovery && !state.claimOpen && !state.sheet && !state.editOpen && !state.waitlistOpen && !state.driverSheet) {
         const requestDeparted = !!(state.ride.departAt && Date.now() >= state.ride.departAt);
         if (state.status === "open" && !state.role && !requestDeparted && platformNotice.needARideEnabled && groupMeta.enabled !== false) label = "🚗 I can drive";
-        else if (state.status === "open" && state.role === "requester" && state.link) label = "Share on WhatsApp";
         else label = "Close";
       }
-      if (state.mode === "posted" && state.link) label = "Share on WhatsApp";
+      if (state.mode === "posted" && state.link) {
+        const postedRequest = state.role === "requester" || (state.ride && state.ride.kind === "request");
+        label = postedRequest ? "Share request" : "Share on WhatsApp";
+      }
       if (label === "Send" && state.role === "rider" && state.mode === "ride" && !state.recovery && !state.reserveOpen) label = null;
       if (label === "Reserve a seat" && !state.reserveOpen && ((state.ride && state.ride.departAt && Date.now() >= state.ride.departAt) || groupMeta.enabled === false)) label = null;
       if (!isPlatformPaused && !label && state.mode === "ride" && state.role !== "driver" && state.role !== "rider") label = "Close";
@@ -3703,6 +3740,10 @@
             const box = mid.querySelector("input[name=message]");
             sendMessage(box ? box.value : "");
             return;
+          } else if (label === "Share request" && state.link) {
+            const ride = state.ride || {};
+            const route = ride.from && ride.to ? (ride.from + " → " + ride.to) : (state.route || "");
+            shareUrl("JumpIn Ride", "🙋 Ride needed: " + route + (state.when ? " · " + state.when : ""), state.link);
           } else if (label === "Share on WhatsApp" && state.link) {
             const groupLabel = groupMeta.name ? groupMeta.name + " carpool: " : "JumpIn carpool: ";
             const actionPrompt = (state.ride && state.ride.kind === "request") ? " — Can anyone drive? " : " — Reserve a seat: ";

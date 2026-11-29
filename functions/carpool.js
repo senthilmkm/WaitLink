@@ -108,6 +108,7 @@ exports.carpoolPostRecurringRides = guestCall("carpoolPostRecurringRides");
 exports.carpoolCancelSeries = guestCall("carpoolCancelSeries");
 exports.carpoolPostRideRequest = guestCall("carpoolPostRideRequest");
 exports.carpoolClaimRideRequest = guestCall("carpoolClaimRideRequest");
+exports.carpoolUpdateRideRequest = guestCall("carpoolUpdateRideRequest");
 exports.carpoolCancelRideRequest = guestCall("carpoolCancelRideRequest");
 exports.carpoolReserveSeat = guestCall("carpoolReserveSeat");
 exports.carpoolUpdateSeat = guestCall("carpoolUpdateSeat");

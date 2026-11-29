@@ -312,6 +312,9 @@
           return result;
         });
       },
+      updateRideRequest: function (rideId, secret, seats) {
+        return call("carpoolUpdateRideRequest", { rideId: rideId, secret: secret, seats: Number(seats) });
+      },
       claimRideRequest: function (rideId, values) {
         return call("carpoolClaimRideRequest", Object.assign({ rideId: rideId, idempotencyKey: once("claim_" + rideId) }, values || {})).then(function (result) {
           if (result && result.ok && result.secret) {

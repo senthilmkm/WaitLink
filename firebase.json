@@ -107,6 +107,10 @@
         "function": { "functionId": "carpoolClaimRideRequest", "region": "us-central1" }
       },
       {
+        "source": "/api/carpoolUpdateRideRequest",
+        "function": { "functionId": "carpoolUpdateRideRequest", "region": "us-central1" }
+      },
+      {
         "source": "/api/carpoolCancelRideRequest",
         "function": { "functionId": "carpoolCancelRideRequest", "region": "us-central1" }
       },
