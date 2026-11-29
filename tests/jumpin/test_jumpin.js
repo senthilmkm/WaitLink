@@ -2431,6 +2431,8 @@ it("renders stacked route cards on board with spinner on tap and desktop 640px p
   const styleText = win.document.head.children.map(function (c) { return c.textContent || ""; }).join("\n");
   assert.ok(styleText.indexOf(".route-stop-from::after") !== -1);
   assert.ok(styleText.indexOf("overflow-wrap:anywhere") !== -1);
+  assert.ok(styleText.indexOf("@media (min-width:740px){#jumpin-mid .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#jumpin-mid .board>.row-span{grid-column:1 / -1}") !== -1);
+  assert.strictEqual(styleText.indexOf("@media (min-width:1040px){#jumpin-mid .board{grid-template-columns:repeat(3,minmax(0,1fr))}"), -1);
   assert.ok(styleText.indexOf("#jumpin-root.app-screen #jumpin-mid.post-card{flex:0 0 auto;width:calc(100% - 48px);max-width:640px") !== -1);
   mounted.setState(Object.assign(ui.blank(), {
     mode: "ride",
@@ -2478,6 +2480,31 @@ it("groups board by Today/Tomorrow/Upcoming, opens Invite QR sheet, and shares r
   assert.strictEqual(hdrs[0].children[0].textContent, "Today");
   assert.strictEqual(hdrs[1].children[0].textContent, "Tomorrow");
   assert.strictEqual(hdrs[2].children[0].textContent, "Upcoming");
+  const loneRows = mounted.root.children[1].querySelectorAll("button").filter(function (b) { return b.className.indexOf("row") === 0; });
+  assert.strictEqual(loneRows.length, 3);
+  loneRows.forEach(function (row) { assert.ok(row.className.indexOf("row-span") !== -1); });
+
+  mounted.setState(Object.assign(ui.blank(), {
+    rides: [
+      { rideId: "a1", kind: "offer", from: "A", to: "B", departAt: now + 3600000, when: "Today", seatsLeft: 2, driverName: "D1" },
+      { rideId: "a2", kind: "offer", from: "A2", to: "B2", departAt: now + 3600000, when: "Today", seatsLeft: 2, driverName: "D2" },
+      { rideId: "u1", kind: "offer", from: "E", to: "F", departAt: now + 3 * core.DAY_MS, when: "Later", seatsLeft: 2, driverName: "D3" },
+      { rideId: "u2", kind: "offer", from: "E", to: "F", departAt: now + 3 * core.DAY_MS, when: "Later", seatsLeft: 2, driverName: "D4" },
+      { rideId: "u3", kind: "request", from: "E", to: "F", departAt: now + 3 * core.DAY_MS, when: "Later", seatsRequested: 1, requesterName: "R1" }
+    ]
+  }));
+  const paired = mounted.root.children[1].querySelectorAll("button").filter(function (b) { return b.className.indexOf("row") === 0; });
+  assert.strictEqual(paired.length, 5);
+  assert.strictEqual(paired[0].className.indexOf("row-span"), -1);
+  assert.strictEqual(paired[1].className.indexOf("row-span"), -1);
+  assert.strictEqual(paired[2].className.indexOf("row-span"), -1);
+  assert.strictEqual(paired[3].className.indexOf("row-span"), -1);
+  assert.ok(paired[4].className.indexOf("row-span") !== -1);
+  mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.className.indexOf("filter-chip") !== -1 && b.textContent.indexOf("Today") === 0; })._listeners[0]();
+  const todayOnly = mounted.root.children[1].querySelectorAll("button").filter(function (b) { return b.className.indexOf("row") === 0; });
+  assert.strictEqual(todayOnly.length, 2);
+  todayOnly.forEach(function (row) { assert.strictEqual(row.className.indexOf("row-span"), -1); });
+  mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.className.indexOf("filter-chip") !== -1 && b.textContent.indexOf("All") === 0; })._listeners[0]();
 
   const inviteBtn = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.className === "hero-invite-pill"; });
   assert.ok(inviteBtn);
@@ -3191,6 +3218,31 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   assert.deepStrictEqual(routed.suggestions, []);
 });
 
+it("numbers hidden passengers and keeps a rider's own name", function () {
+  const win = fakeWindow();
+  const mounted = view.mount(win);
+  const ride = {
+    rideId: "r_pub",
+    from: "Fort Mill",
+    to: "Charlotte",
+    status: "open",
+    departAt: Date.now() + 3600000,
+    seatsLeft: 1,
+    driverName: "Sam",
+    riders: [
+      { reservationId: "a", name: "Alex", seats: 1, status: "active", driverSeenAt: 1 },
+      { reservationId: "b", name: "Pat", seats: 1, status: "active" }
+    ]
+  };
+  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: ride, role: "" }), { ride: ride }));
+  const publicLabels = mounted.root.children[1].querySelectorAll("div").filter(function (row) { return row.className === "rider-row"; }).map(function (row) { return row.children[1].textContent; });
+  assert.deepStrictEqual(publicLabels.filter(function (text) { return text.indexOf("Passenger") === 0; }), ["Passenger 1", "Passenger 2"]);
+  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: ride, role: "driver" }), { ride: ride }));
+  const driverLabels = mounted.root.children[1].querySelectorAll("div").filter(function (row) { return row.className === "rider-row"; }).map(function (row) { return row.children[1].textContent; });
+  assert.deepStrictEqual(driverLabels, ["Alex", "Pat"]);
+  view.destroy();
+});
+
 it("measures a route once, reuses the signed miles, and posts without a second lookup", async function () {
   assert.strictEqual(core.formatMiles(0), "");
   assert.strictEqual(core.formatMiles(19312), "12 mi");
@@ -3262,6 +3314,17 @@ it("measures a route once, reuses the signed miles, and posts without a second l
   });
   assert.strictEqual(drives, 1);
   assert.strictEqual(hit, 19312);
+  let countryDrives = 0;
+  const countryHit = await service.mapboxMeasure("pk.test-token", {
+    from: FROM, to: TO, fromId: "fromid0001", toId: "toid000002"
+  }, {
+    retrieve: function (_token, id) {
+      return Promise.resolve({ label: (id === "fromid0001" ? FROM : TO) + ", United States", lon: id === "fromid0001" ? -80.9 : -80.84, lat: 35.06 });
+    },
+    drive: function () { countryDrives += 1; return Promise.resolve(2424); }
+  });
+  assert.strictEqual(countryDrives, 1);
+  assert.strictEqual(countryHit, 2424);
   const posted = await service.postRide(db, postInput({
     idempotencyKey: "dist-offer", from: FROM, to: TO, distanceProof: measured.proof, distanceMeters: 1
   }), NOW);

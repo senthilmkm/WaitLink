@@ -2435,10 +2435,14 @@ function savePlatformConfig(db, email, input, now) {
   });
 }
 
+function placeLabel(text) {
+  return core.collapse(String(text || "")).replace(/, (United States|Canada)$/, "");
+}
+
 function suggestionLabel(row) {
-  const full = core.collapse((row && row.full_address) || "");
+  const full = placeLabel((row && row.full_address) || "");
   const name = core.collapse((row && (row.name || row.address)) || "");
-  const place = core.collapse((row && row.place_formatted) || "").replace(/, (United States|Canada)$/, "");
+  const place = placeLabel((row && row.place_formatted) || "");
   const combined = core.collapse([name, place].filter(Boolean).join(", "));
   const label = full.length && full.length <= 80 ? full : combined;
   return core.collapse(label).slice(0, 80);
@@ -2555,7 +2559,7 @@ function mapboxMeasure(token, req, deps) {
     const fromPoint = points[0];
     const toPoint = points[1];
     if (!fromPoint || !toPoint) return 0;
-    if (core.collapse(fromPoint.label) !== core.collapse(req.from) || core.collapse(toPoint.label) !== core.collapse(req.to)) return 0;
+    if (placeLabel(fromPoint.label) !== placeLabel(req.from) || placeLabel(toPoint.label) !== placeLabel(req.to)) return 0;
     return drive(token, fromPoint, toPoint);
   }).then(function (meters) {
     return positiveMeters(meters);

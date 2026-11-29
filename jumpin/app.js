@@ -138,8 +138,7 @@
       "#jumpin-mid .hero button.hero-invite-pill,#jumpin-root .hero-invite-pill{display:inline-flex;align-items:center;gap:4px;width:auto;min-width:0;min-height:28px;padding:4px 11px;border-radius:999px;background:#fff;border:1px solid #cbd5e1;color:var(--primary-dark,#0e7490);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .15s,background-color .15s}",
       "#jumpin-root .hero-invite-pill:hover{border-color:var(--primary,#0891b2);background:#ecfeff}",
       "#jumpin-sheet .invite-qr{display:block;width:168px;height:168px;margin:8px auto 14px;padding:8px;background:#fff;border:1px solid #e2e8f0;border-radius:14px}",
-      "@media (min-width:740px){#jumpin-mid .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}",
-      "@media (min-width:1040px){#jumpin-mid .board{grid-template-columns:repeat(3,minmax(0,1fr))}}",
+      "@media (min-width:740px){#jumpin-mid .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#jumpin-mid .board>.row-span{grid-column:1 / -1}}",
       "#jumpin-mid .empty{grid-column:1 / -1;padding:32px 24px;text-align:center;background:var(--bg-card,#fff);border:1px dashed #cbd5e1;border-radius:16px;box-shadow:0 4px 14px rgba(15,23,42,.03)}",
       "#jumpin-mid .empty-icon{display:inline-grid;place-items:center;width:44px;height:44px;margin:0 auto 10px;border-radius:12px;background:#ecfeff;border:1px solid #a5f3fc;font-size:20px}",
       "#jumpin-mid .empty .route{margin:0 0 4px}",
@@ -1466,9 +1465,9 @@
         on(addBtn, "click", function () { state = Object.assign(ui.reduce(state, { type: "driver-sheet", which: "passengers-add" }), { reserveDraft: null }); draw(); });
         menu.appendChild(addBtn);
       }
-      riders.forEach(function (rider) {
+      riders.forEach(function (rider, index) {
         const row = el(doc, "div", "sheet-pax-row");
-        const rName = rider.name || "Passenger";
+        const rName = String(rider.name || "").trim() || ("Passenger " + (index + 1));
         const seatSuffix = rider.seats > 1 ? " (" + rider.seats + " seats)" : " (1 seat)";
         row.appendChild(el(doc, "div", "sheet-pax-info", rName + seatSuffix));
         const paxActs = el(doc, "div", "sheet-pax-actions");
@@ -2228,10 +2227,10 @@
             secPeople.appendChild(note);
           }
         }
-        shownRiders.forEach(function (rider) {
+        shownRiders.forEach(function (rider, index) {
           const seatSuffix = rider.seats > 1 ? " (" + rider.seats + " seats)" : "";
           const dropSuffix = rider.dropoff ? " · Drop off: " + rider.dropoff : "";
-          const rName = rider.name || "Passenger";
+          const rName = String(rider.name || "").trim() || ("Passenger " + (index + 1));
           const rRow = el(doc, "div", "rider-row");
           rRow.appendChild(el(doc, "span", "mini-av", rName.charAt(0).toUpperCase()));
           rRow.appendChild(el(doc, "span", "", rName + seatSuffix + dropSuffix));
@@ -2766,20 +2765,26 @@
             });
           }
           let lastBucket = "";
+          let groupSize = pageItems.length;
+          let groupIndex = 0;
           pageItems.forEach(function (ride) {
             if (useDayGroups) {
               const b = dayBucket(ride);
               if (b !== lastBucket) {
                 lastBucket = b;
+                groupSize = bucketCounts[b];
+                groupIndex = 0;
                 const hdr = el(doc, "div", "board-group-hdr");
                 hdr.appendChild(el(doc, "span", "", b));
                 hdr.appendChild(el(doc, "span", "board-group-cnt", String(bucketCounts[b])));
                 list.appendChild(hdr);
               }
             }
+            groupIndex += 1;
             const myRole = cloud && cloud.roleFor ? cloud.roleFor(ride) : "";
             const isReq = ride.kind === "request";
-            const row = el(doc, "button", "row" + (isReq ? " role-rider" : (myRole ? " role-" + myRole : "")));
+            const spanWide = groupSize % 2 === 1 && groupIndex === groupSize;
+            const row = el(doc, "button", "row" + (spanWide ? " row-span" : "") + (isReq ? " role-rider" : (myRole ? " role-" + myRole : "")));
             const head = el(doc, "div", "row-head");
             head.appendChild(buildRouteStack(doc, ride.from, ride.to));
             const pills = el(doc, "span", "pill-group");
