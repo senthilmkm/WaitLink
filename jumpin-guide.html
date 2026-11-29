@@ -480,7 +480,7 @@
         </div>
         <div class="pillar">
           <strong>Privacy-First Design</strong>
-          <span>Phone numbers stay hidden on public ride boards; riders only see names and trip updates.</span>
+          <span>Phone numbers, rider names, and drop-offs stay off the public trip. The driver still sees every rider on their own trip.</span>
         </div>
         <div class="pillar">
           <strong>Family-Friendly &amp; Real-Time</strong>
@@ -557,8 +557,8 @@
             </tr>
             <tr>
               <td><strong>1-Tap WhatsApp &amp; Copy Share</strong></td>
-              <td>Confirmation screen includes a <code>📋 Copy</code> button right next to the link box and a <strong>Share on WhatsApp</strong> button.</td>
-              <td>Drivers — share new rides into community WhatsApp groups in one tap to go viral.</td>
+              <td>The <em>Trip posted</em> screen has <strong>Copy</strong> next to the link and <strong>Share on WhatsApp</strong>. On the trip card, <strong>Share ride</strong> sends the same public link. The phone share sheet includes Copy.</td>
+              <td>Drivers and riders — share a trip without a separate Copy button on the card.</td>
             </tr>
             <tr>
               <td><strong>Driver Trip Completion</strong></td>
@@ -663,7 +663,7 @@
               <td>
                 <ul class="clean">
                   <li>View waiting status on manage link.</li>
-                  <li><strong>Edit trip</strong> (update departure date/time, total seats, or pickup note before departure).</li>
+                  <li><strong>Edit trip</strong> (route, date/time, seats, duration, cost, car, or pickup note before departure).</li>
                   <li><strong>Cancel trip</strong> (opens confirmation modal).</li>
                   <li><strong>Sign out on this device</strong>.</li>
                 </ul>
@@ -681,7 +681,7 @@
                   <li><strong>Message passengers</strong> using 1-tap quick pills (<em>On my way</em>, <em>At pickup spot</em>, <em>5 min late</em>) or custom text + inline <strong>Send</strong> (with spinner); past messages live in collapsible <strong>💬 Trip Updates</strong>.</li>
                   <li><strong>Add passenger</strong> manually (1-tap seat pills if seats left &gt; 0; driver-added passengers start as <strong>✓</strong>), or tap <strong>✕</strong> next to a passenger before departure to <strong>Remove</strong> them or reduce their seat count (confirmation modal with <code>− / +</code> stepper) and free seats.</li>
                   <li><strong>Post return trip</strong> (1-tap pre-filled reverse route) or <strong>Cancel trip</strong> (confirmation modal: <em>Keep trip / Cancel trip</em>).</li>
-                  <li><strong>Share on WhatsApp / Copy link</strong> or <strong>Sign out on this device</strong>.</li>
+                  <li><strong>Share ride</strong> sends the public trip link. <strong>Sign out on this device</strong> is a text link at the end of the card. There is no Copy button and no full-width button at the bottom.</li>
                 </ul>
               </td>
               <td>
@@ -762,7 +762,7 @@
                 </ul>
               </td>
               <td>
-                <span class="tag tag-sms">SMS Sent</span> Works both before departure and mid-trip (until <code>depart + duration + 60m</code>). Always displays a neutral confirmation message to protect privacy.
+                <span class="tag tag-sms">SMS Sent</span> Works until <code>depart + duration + 60m</code>. A sent text closes the form and shows <em>We sent a text.</em> A number that is not on the trip keeps the quiet line. After 4 manage texts, the form closes and shows the limit. A bad phone stays on the form.
               </td>
             </tr>
           </tbody>
@@ -806,9 +806,9 @@
                 <ul class="clean">
                   <li><strong>Live seat status:</strong> After reserving, your row under <strong>Passengers</strong> shows <strong>⏳ Pending</strong> until the driver taps <strong>Tap to confirm</strong> (or automatically <strong>✓ Confirmed</strong> when a driver claims your Ride Request).</li>
                   <li><strong>Message the driver</strong> using 1-tap quick pills (<em>On my way</em>, <em>At pickup spot</em>, <em>5 min late</em>) or custom text + inline <strong>Send</strong> button right beside the input (with spinner).</li>
-                  <li>Change seat count using the <strong>Your seats</strong> pill selector + <strong>Update seats</strong> (increase or decrease within available seats; notifies the driver and any waitlisted riders).</li>
+                  <li>Change seat count with <strong>Update seats</strong>. A higher number is available when seats are open. A lower number goes down to 1. Giving up the last seat is <strong>Cancel my seat</strong>.</li>
                   <li><strong>Cancel my seat</strong> (opens centered <em>Cancel your seat?</em> confirmation modal).</li>
-                  <li><strong>Sign out on this device</strong> (bottom button).</li>
+                  <li><strong>Share ride</strong>, then <strong>Sign out on this device</strong> as a text link. <strong>Back</strong> leaves the trip. There is no full-width button at the bottom.</li>
                 </ul>
               </td>
               <td>
@@ -820,7 +820,7 @@
               <td>
                 <ul class="clean">
                   <li><strong>Message the driver</strong> + inline <strong>Send</strong> button (open until <code>depart + duration + 60m</code>).</li>
-                  <li><strong>Sign out on this device</strong> (bottom button).</li>
+                  <li><strong>Sign out on this device</strong> stays a text link on the card while the trip is still open.</li>
                   <li><em>Update seats</em> and <em>Cancel my seat</em> are hidden after departure.</li>
                 </ul>
               </td>
@@ -1096,7 +1096,7 @@
               <td><span class="tag tag-sms">New User / Recovery</span></td>
               <td>Request lost manage link (<em>Text me a link</em>)</td>
               <td><strong>Driver or Rider</strong> (matched on that trip)</td>
-              <td><code>JumpIn driver link (From-To): &lt;link&gt;</code> or <code>JumpIn seat link (From-To): &lt;link&gt;</code>. Subject to per-record limit and resend cooldown; always shows neutral confirmation.</td>
+              <td><code>JumpIn driver link (From-To): &lt;link&gt;</code> or <code>JumpIn seat link (From-To): &lt;link&gt;</code>. A match shows <em>We sent a text.</em> A miss keeps the quiet line. After 4 manage texts for that phone, the next tap shows the limit and sends nothing.</td>
               <td>Replaces &amp; invalidates the previous token immediately; follows the same trip/seat lifecycle rules above.</td>
             </tr>
             <tr>

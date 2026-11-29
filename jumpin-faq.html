@@ -77,7 +77,7 @@
       <details class="faq-item">
         <summary>How do neighborhood boards (like ?g=your-group) work?</summary>
         <div class="ans">
-          <p>Each community group has its own isolated board URL (for example, <code>waitlink.app/jumpin?g=your-group</code>). Rides, seats, and SMS updates on one board stay strictly inside that group.</p>
+          <p>Each community group has its own isolated board URL (for example, <code>waitlink.app/jumpin?g=your-group</code>). Rides, seats, and SMS updates on one board stay strictly inside that group. <strong>Invite</strong> on the board opens a sheet titled <em>Invite neighbors to {group name} group</em>, with a QR code and the board link.</p>
         </div>
       </details>
       <details class="faq-item">
@@ -138,11 +138,11 @@
         <summary>How do I manage my trip, edit details, confirm riders, add a passenger, or cancel?</summary>
         <div class="ans">
           <p>Right after posting, your browser saves your driver session and JumpIn texts you a private <code>view=trip</code> manage link. From that page you have two clean menus (<strong>Manage trip</strong> and <strong>Manage passengers</strong>) plus quick messaging:</p>
-          <p>&bull; <strong>Manage trip:</strong> tap to <strong>Edit trip</strong> (route, date/time, seats, duration, cost, car, pickup note), <strong>Post return trip</strong>, <strong>Complete trip</strong> (after departure), or <strong>Cancel trip</strong> (asks for confirmation and notifies all active riders by SMS).<br>&bull; <strong>Manage passengers:</strong> tap to <strong>Add passenger</strong> manually, or <strong>Adjust / Remove</strong> a passenger (remove all or reduce 1-to-many seats using the <code>− / +</code> stepper).<br>&bull; <strong>Confirm riders (Tap to confirm &rarr; ✓ Confirmed):</strong> when a rider joins, an amber <strong>Tap to confirm</strong> pill appears next to their name &mdash; tap it to mark them <strong>✓ Confirmed</strong>, which also updates their status on their screen.<br>&bull; <strong>Message passengers</strong> to text all active riders at once, or <strong>Share on WhatsApp / Copy link</strong>.</p>
+          <p>&bull; <strong>Manage trip</strong> and <strong>Manage passengers</strong> sit side by side. Manage trip opens <strong>Edit trip</strong> (route, date/time, seats, duration, cost, car, pickup note), <strong>Post return trip</strong>, <strong>Complete trip</strong> (after departure), or <strong>Cancel trip</strong>. Manage passengers opens <strong>Add passenger</strong>, or <strong>Adjust / Remove</strong> a passenger.<br>&bull; <strong>Confirm riders (Tap to confirm &rarr; ✓ Confirmed):</strong> when a rider joins, an amber <strong>Tap to confirm</strong> pill appears next to their name &mdash; tap it to mark them <strong>✓ Confirmed</strong>, which also updates their status on their screen.<br>&bull; <strong>Message passengers</strong> with the small <strong>Send</strong> button on the message line. <strong>Share ride</strong> sends the public trip link. <strong>Sign out on this device</strong> is a text link at the end of the card. There is no full-width button at the bottom. The <em>Trip posted</em> screen still has <strong>Copy</strong> and <strong>Share on WhatsApp</strong>.</p>
         </div>
       </details>
       <details class="faq-item">
-        <summary>Can I edit my trip time, seats, or pickup note without cancelling?</summary>
+        <summary>Can I edit the route, time, seats, duration, or price without cancelling?</summary>
         <div class="ans">
           <p>Yes! Open your trip using your browser or texted <code>view=trip</code> link <strong>before departure</strong> and tap <strong>Edit trip</strong> (also available right on the <em>Trip posted</em> confirmation screen).</p>
           <p>You can change the route, departure date/time, total seats (never below the number of seats already reserved), estimated duration, ride cost, car, or pickup note. Saving a change sends one short text to riders already on the trip. The text names only what changed.</p>
@@ -163,7 +163,8 @@
       <details class="faq-item">
         <summary>What if I open my trip in another browser (like WhatsApp) or lose my link?</summary>
         <div class="ans">
-          <p>Your driver access is saved in the browser you used to post and in the private link texted to your phone. If you switch browsers or lose the text, open the ride page, tap <strong>Driver? Manage this trip</strong>, and enter the phone number used to post the ride to receive a fresh manage link.</p>
+          <p>Your driver access is saved in the browser you used to post and in the private link texted to your phone. If you switch browsers or lose the text, open the ride page, tap <strong>Driver? Manage this trip</strong>, and enter the phone number used to post the ride.</p>
+          <p>A correct number closes the form. <em>We sent a text.</em> appears under the manage links. A number that is not on the trip keeps the quiet line <em>If this number is on this ride, we sent a text.</em> A mistyped phone stays on the form. Each phone can receive <strong>4 manage texts</strong> for that trip. The next tap closes the form and shows <em>You reached the limit of 4 manage texts. Use the last one we sent.</em></p>
         </div>
       </details>
       <details class="faq-item">
@@ -217,14 +218,15 @@
       <details class="faq-item">
         <summary>What if I open the trip from another browser or lose my SMS link?</summary>
         <div class="ans">
-          <p>Open the trip page, tap <strong>Rider? Manage seat or message driver</strong>, and enter the phone number you used when reserving to have a fresh manage link texted to you.</p>
+          <p>Open the trip page, tap <strong>Rider? Manage seat or message driver</strong>, and enter the phone number you used when reserving.</p>
+          <p>A correct number closes the form and shows <em>We sent a text.</em> under the manage links. A number that is not on the trip keeps the quiet line, so a stranger is not told the number is wrong. A mistyped phone stays on the form. The same phone can receive <strong>4 manage texts</strong> for that trip. After that, the form closes and shows <em>You reached the limit of 4 manage texts. Use the last one we sent.</em></p>
         </div>
       </details>
       <details class="faq-item">
         <summary>How do I change my seat count or cancel my reservation?</summary>
         <div class="ans">
-          <p>Open your trip using the same browser or your texted <code>view=seat</code> link <strong>before the trip departs</strong>. You can update your seat count (if seats are available) or tap <strong>Cancel my seat</strong> to release your seats back to the board immediately.</p>
-          <p>Once the departure time has passed, seat edits and cancellations are locked.</p>
+          <p>Open your trip using the same browser or your texted <code>view=seat</code> link <strong>before the trip departs</strong>. <strong>Update seats</strong> can add seats when some are open, or reduce the count down to 1. Giving up the last seat is <strong>Cancel my seat</strong>, which releases it back to the board immediately.</p>
+          <p><strong>Share ride</strong> is on the card. <strong>Sign out on this device</strong> is a text link under it. <strong>Back</strong> leaves the trip and does not sign you out. There is no full-width button at the bottom. Once the departure time has passed, seat edits and cancellations are locked.</p>
         </div>
       </details>
       <details class="faq-item">
