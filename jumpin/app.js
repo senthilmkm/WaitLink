@@ -323,6 +323,7 @@
       "#jumpin-root .dt-ap-seg .dt-opt{min-height:34px;border:0;background:transparent;border-radius:7px;color:#475569;font-size:13.5px;font-weight:700}",
       "#jumpin-root .dt-ap-seg .dt-opt.active{background:#fff;color:var(--primary,#0891b2);box-shadow:0 1px 4px rgba(15,23,42,.1)}",
       "#jumpin-root .dt-done{width:100%;min-height:36px;margin:8px 0 0;padding:6px 12px;border:0;border-radius:9px;background:var(--primary,#0891b2);color:#fff;font-size:13px;font-weight:700;cursor:pointer}",
+      "#jumpin-root.app-screen #jumpin-bottom.no-cta{position:static;margin-top:0;padding:0 16px 24px;background:transparent;border-top:0;backdrop-filter:none;-webkit-backdrop-filter:none}",
       "#jumpin-root .action-row.row-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}",
       "#jumpin-root .action-row.row-split button{width:100%;min-width:0;margin:0;justify-content:center;text-align:center}",
       "#jumpin-ptr{display:flex;align-items:center;justify-content:center;overflow:hidden;height:0;opacity:0;font-size:12.5px;font-weight:700;color:var(--primary,#0891b2);transition:height .15s,opacity .15s}",
@@ -1920,20 +1921,6 @@
           secTop.appendChild(wlRow);
         }
       }
-      if (!current.reserveOpen && current.role === "driver" && (current.status === "open" || current.status === "pending")) {
-        const topActions = el(doc, "div", "action-row");
-        const mTrip = el(doc, "button", "textish", "Manage trip");
-        mTrip.type = "button";
-        on(mTrip, "click", function () { state = ui.reduce(state, { type: "driver-sheet", which: "trip" }); draw(); });
-        topActions.appendChild(mTrip);
-        if (current.status === "open" && !(ride.claimedFromRequest && ride.seatsLeft === 0 && (!ride.riders || ride.riders.length <= 1))) {
-          const mPax = el(doc, "button", "textish", "Manage passengers");
-          mPax.type = "button";
-          on(mPax, "click", function () { state = ui.reduce(state, { type: "driver-sheet", which: "passengers" }); draw(); });
-          topActions.appendChild(mPax);
-        }
-        secTop.appendChild(topActions);
-      }
       card.appendChild(secTop);
       const secPeople = el(doc, "div", "ride-sec");
       if (ride.driverName && current.role !== "driver") {
@@ -2165,6 +2152,30 @@
         }
         if (actions.children.length) secActions.appendChild(actions);
         if (current.role === "driver") {
+          const manageRow = el(doc, "div", "action-row");
+          const mTrip = el(doc, "button", "textish", "Manage trip");
+          mTrip.type = "button";
+          on(mTrip, "click", function () { state = ui.reduce(state, { type: "driver-sheet", which: "trip" }); draw(); });
+          manageRow.appendChild(mTrip);
+          if (current.status === "open" && !(ride.claimedFromRequest && ride.seatsLeft === 0 && (!ride.riders || ride.riders.length <= 1))) {
+            const mPax = el(doc, "button", "textish", "Manage passengers");
+            mPax.type = "button";
+            on(mPax, "click", function () { state = ui.reduce(state, { type: "driver-sheet", which: "passengers" }); draw(); });
+            manageRow.appendChild(mPax);
+            manageRow.className = "action-row row-split";
+          }
+          secActions.appendChild(manageRow);
+          if (current.status === "open" && current.link && !current.recovery && !current.claimOpen && !current.waitlistOpen) {
+            const shareRideRow = el(doc, "div", "action-row share-ride-row");
+            const shareRideBtn = el(doc, "button", "textish", "📤 Share ride");
+            shareRideBtn.type = "button";
+            on(shareRideBtn, "click", function () {
+              const msg = "🚗 Ride: " + (ride.from || "") + " → " + (ride.to || "") + (current.when ? " · " + current.when : "");
+              shareUrl("JumpIn Ride", msg, current.link);
+            });
+            shareRideRow.appendChild(shareRideBtn);
+            secActions.appendChild(shareRideRow);
+          }
           const secRow = el(doc, "div", "secondary-action-row");
           const forget = el(doc, "button", "linkish", "Sign out on this device");
           on(forget, "click", function () {
@@ -2205,7 +2216,7 @@
         }
       }
       if (current.error && !current.reserveOpen && !current.editOpen && !current.recovery) card.appendChild(el(doc, "p", "error", current.error));
-      if (current.status === "open" && current.link && !current.reserveOpen && !current.editOpen && !current.recovery && !current.claimOpen && !current.waitlistOpen) {
+      if (current.role !== "driver" && current.status === "open" && current.link && !current.reserveOpen && !current.editOpen && !current.recovery && !current.claimOpen && !current.waitlistOpen) {
         const shareRideRow = el(doc, "div", "action-row share-ride-row");
         const shareRideBtn = el(doc, "button", "textish", ride.kind === "request" ? "📤 Share request" : "📤 Share ride");
         shareRideBtn.type = "button";
@@ -3156,8 +3167,7 @@
       if (state.mode === "posted" && state.link) label = "Share on WhatsApp";
       if (label === "Send" && state.role === "rider" && state.mode === "ride" && !state.recovery && !state.reserveOpen) label = "Sign out on this device";
       if (label === "Reserve a seat" && !state.reserveOpen && ((state.ride && state.ride.departAt && Date.now() >= state.ride.departAt) || groupMeta.enabled === false)) label = null;
-      if (label === "Copy link" && state.mode === "ride" && state.role === "driver" && state.ride && Number(state.ride.seatsLeft) === 0) label = "Close";
-      if (!isPlatformPaused && !label && state.mode === "ride") label = "Close";
+      if (!isPlatformPaused && !label && state.mode === "ride" && state.role !== "driver") label = "Close";
       if (state.mode === "board" && ((groupMeta.status && groupMeta.status !== "active") || groupMeta.enabled === false)) label = null;
       if (label === "Reserve a seat" && state.reserveOpen) label = state.role === "driver" ? "Confirm passenger" : ((state.reserveDraft && state.reserveDraft.returnRideId) ? "Confirm both trips" : "Confirm seat");
       if (state.busy && state.mode === "post") label = "Posting…";
@@ -3165,6 +3175,7 @@
       if (state.busy && (label === "Confirm seat" || label === "Confirm both trips" || label === "Confirm passenger")) label = "Reserving…";
       if (state.busy && (label === "Text me a link" || label === "Send message")) label = "Sending…";
       if (isPlatformPaused) label = null;
+      if (!label && state.mode === "ride" && state.role === "driver") bottom.className = "no-cta";
       if (label) {
         const button = el(doc, "button", "");
         if (state.busy) button.appendChild(el(doc, "span", "jumpin-spin"));

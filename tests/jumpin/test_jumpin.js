@@ -290,7 +290,7 @@ it("covers date edges, button labels, recovery, retention, and the admin gate", 
   assert.strictEqual(core.filledButton({ status: "cancelled" }), null);
   assert.strictEqual(core.filledButton({ status: "completed" }), null);
   assert.strictEqual(core.filledButton({ status: "missing" }), null);
-  assert.strictEqual(core.filledButton({ status: "open", role: "driver" }), "Copy link");
+  assert.strictEqual(core.filledButton({ status: "open", role: "driver" }), null);
   assert.strictEqual(core.filledButton({ status: "open", role: "driver", reserveOpen: true }), "Reserve a seat");
   assert.strictEqual(core.filledButton({ status: "open", role: "rider" }), "Send");
   assert.strictEqual(core.filledButton({ status: "open", reserveOpen: true, seatsLeft: 0 }), "Reserve a seat");
@@ -580,9 +580,12 @@ it("covers date edges, button labels, recovery, retention, and the admin gate", 
   assert.strictEqual(seatsIn.value, "5");
   mounted.root.children[0].children[0]._listeners[0]();
   assert.strictEqual(ui.buttonLabel(mounted.getState()), "Post a ride");
-  mounted.setState(ui.reduce(ui.blank(), { type: "ride", ride: { status: "open", seatsLeft: 1 }, role: "driver" }));
-  mounted.root.children[2].children[0]._listeners[0]();
-  assert.strictEqual(mounted.getState().notice, "Copied");
+  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: { status: "open", seatsLeft: 1, from: "A", to: "B" }, role: "driver" }), { ride: { status: "open", seatsLeft: 1, from: "A", to: "B" }, link: "https://waitlink.app/jumpin?ride=r1", when: "Tue" }));
+  assert.strictEqual(mounted.root.children[2].querySelectorAll("button").length, 0);
+  const driverActions = mounted.root.children[1].querySelectorAll("div").find(function (d) { return d.className === "action-row row-split"; });
+  assert.ok(driverActions);
+  assert.strictEqual(driverActions.querySelectorAll("button").map(function (b) { return b.textContent; }).join("|"), "Manage trip|Manage passengers");
+  assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share ride"; }));
   const bare = fakeWindow();
   bare.visualViewport = null;
   const plain = view.mount(bare);
@@ -2194,11 +2197,13 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   await new Promise(function (resolve) { setTimeout(resolve, 0); });
   assert.strictEqual(mounted.getState().role, "driver");
   assert.strictEqual(mounted.getState().claimOpen, false);
-  // Full claimed request hides "Manage passengers" and shows "Close" instead of "Copy link", stays visible on board for recovery (no Reserve / I can drive)
+  // Full claimed request hides "Manage passengers" and has no footer button. Back leaves the trip.
   const fullClaimed = { rideId: "ride_full1", kind: "offer", claimedFromRequest: true, status: "open", from: "Lib", to: "Off", departAt: baseNow + core.DAY_MS, seatsTotal: 2, seatsLeft: 0, driverName: "Alex", riders: [{ reservationId: "res_x", name: "Sam", seats: 2, driverSeenAt: baseNow }] };
-  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: fullClaimed, role: "driver" }), { ride: fullClaimed, when: "Tomorrow" }));
+  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: fullClaimed, role: "driver" }), { ride: fullClaimed, when: "Tomorrow", link: "https://waitlink.app/jumpin?ride=ride_full1" }));
   assert.strictEqual(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Manage passengers"; }), undefined);
-  assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Close");
+  assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "Manage trip"; }));
+  assert.ok(mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent === "📤 Share ride"; }));
+  assert.strictEqual(mounted.root.children[2].querySelectorAll("button").length, 0);
   mounted.setState(Object.assign(ui.blank(), { rides: [fullClaimed] }));
   const allChip = mounted.root.children[1].querySelectorAll("button").find(function (b) { return b.textContent.indexOf("All (") === 0; });
   if (allChip) allChip._listeners[0]();

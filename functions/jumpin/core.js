@@ -557,7 +557,7 @@
     if (model.status === "pending") return null;
     if (model.status === "rejected" || model.status === "cancelled" || model.status === "completed" || model.status === "missing") return null;
     if (model.reserveOpen) return "Reserve a seat";
-    if (model.role === "driver") return "Copy link";
+    if (model.role === "driver") return null;
     const clock = now || Date.now();
     const msgClosed = !!(model.departAt && clock >= model.departAt + ((Number(model.durationMinutes) || 0) * 60000) + 60 * 60000);
     if (model.role === "rider") return msgClosed ? null : "Send";
