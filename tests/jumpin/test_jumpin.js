@@ -3215,6 +3215,7 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   }, NOW);
   assert.strictEqual(saved.ok, true);
   assert.strictEqual(saved.platform.addressValidationEnabled, true);
+  assert.strictEqual(saved.platform.placeNamesEnabled, false);
   const notice = db.snapshot()["carpool_platform/public_notice"];
   assert.strictEqual(notice.addressValidationEnabled, true);
   assert.strictEqual(notice.mapboxToken, undefined);
@@ -3262,6 +3263,22 @@ it("keeps address suggestions behind the platform switch and hides the Mapbox to
   const handlers = require("../../jumpin/handlers.js");
   const routed = await handlers.call(db, "carpoolSuggestAddress", { q: "ab" }, null, NOW);
   assert.deepStrictEqual(routed.suggestions, []);
+  const places = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: true, placeNamesEnabled: true }, NOW);
+  assert.strictEqual(places.platform.placeNamesEnabled, true);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].placeNamesEnabled, true);
+  assert.strictEqual(db.snapshot()["carpool_platform/public_notice"].mapboxToken, undefined);
+  assert.strictEqual(db.snapshot()["carpool_platform/mapbox"].placeNamesEnabled, true);
+  let sawPlaces = false;
+  const named = await service.suggestAddress(db, { q: "Walmart", sessionToken: "sess_poi" }, function (token, query, session, placeNames) {
+    sawPlaces = placeNames === true && token === "pk.test-token" && query === "Walmart" && session === "sess_poi";
+    return [{ label: "Walmart Supercenter, Charlotte, North Carolina" }];
+  });
+  assert.strictEqual(sawPlaces, true);
+  assert.strictEqual(named.suggestions[0].label, "Walmart Supercenter, Charlotte, North Carolina");
+  const hiddenPlaces = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: false, placeNamesEnabled: true }, NOW);
+  assert.strictEqual(hiddenPlaces.platform.placeNamesEnabled, false);
+  assert.strictEqual(db.snapshot()["carpool_platform/mapbox"].placeNamesEnabled, false);
+  assert.ok(fs.readFileSync(path.join(__dirname, "../../jumpin/service.js"), "utf8").indexOf('types: placeNames ? "address,street,poi" : "address,street"') !== -1);
 });
 
 it("numbers hidden passengers and keeps a rider's own name", function () {

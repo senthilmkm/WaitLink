@@ -667,10 +667,15 @@
         return !!(btn && btn.getAttribute && btn.getAttribute("aria-checked") === "true");
       }
       function syncDistanceRow() {
-        const row = page.getElementById("jumpin-feat-distance-row");
         const addressOn = getToggleState(page.getElementById("jumpin-feat-address"));
+        const row = page.getElementById("jumpin-feat-distance-row");
+        const places = page.getElementById("jumpin-feat-places-row");
         if (row) row.hidden = !addressOn;
-        if (!addressOn) setToggleState(page.getElementById("jumpin-feat-distance"), false);
+        if (places) places.hidden = !addressOn;
+        if (!addressOn) {
+          setToggleState(page.getElementById("jumpin-feat-distance"), false);
+          setToggleState(page.getElementById("jumpin-feat-places"), false);
+        }
       }
       function setCreateGroupOpen(open) {
         const cSec = page.getElementById("jumpin-create-group-section");
@@ -766,6 +771,7 @@
           setToggleState(fNeedRide, !!groupsData.platform.needARideEnabled);
           setToggleState(fAddress, !!groupsData.platform.addressValidationEnabled);
           setToggleState(page.getElementById("jumpin-feat-distance"), !!groupsData.platform.addressValidationEnabled && !!groupsData.platform.routeDistanceEnabled);
+          setToggleState(page.getElementById("jumpin-feat-places"), !!groupsData.platform.addressValidationEnabled && !!groupsData.platform.placeNamesEnabled);
           syncDistanceRow();
           if (pMapbox) pMapbox.value = groupsData.platform.mapboxToken || "";
         }
@@ -1305,7 +1311,7 @@
           paint();
         }
       });
-      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride", "jumpin-feat-address", "jumpin-feat-distance"].forEach(function (id) {
+      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride", "jumpin-feat-address", "jumpin-feat-distance", "jumpin-feat-places"].forEach(function (id) {
         const sw = page.getElementById(id);
         if (sw) sw.addEventListener("click", function () { setToggleState(sw, !getToggleState(sw)); });
       });
@@ -1325,7 +1331,8 @@
             broadcastSmsEnabled: getToggleState(fBroadcast),
             needARideEnabled: getToggleState(fNeedRide),
             addressValidationEnabled: getToggleState(fAddress),
-            routeDistanceEnabled: getToggleState(fAddress) && getToggleState(page.getElementById("jumpin-feat-distance"))
+            routeDistanceEnabled: getToggleState(fAddress) && getToggleState(page.getElementById("jumpin-feat-distance")),
+            placeNamesEnabled: getToggleState(fAddress) && getToggleState(page.getElementById("jumpin-feat-places"))
           }).then(function (res) {
             if (!res || res.ok === false) {
               const msg = (res && res.error) || "Could not save feature config.";

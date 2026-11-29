@@ -727,8 +727,8 @@
                 <ul class="clean">
                   <li>Tap <strong>Post a ride</strong> → choose <strong>Step 1 · 🙋 I need a ride</strong> (neither option is pre-selected so every post is intentional).</li>
                   <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note. From and To use the same address suggestions as a driver post. When <strong>Trip distance</strong> is on, both taps show the same quiet distance under To.</li>
-                  <li>Confirmation screen &amp; request details include a shareable link with inline <strong>📋</strong> copy icon, <strong>Share on WhatsApp</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>.</li>
-                  <li>Once a driver taps <strong>🚗 I can drive</strong>, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat.</li>
+                  <li>Right after posting, the bottom button is <strong>Share request</strong>. It opens the phone share sheet. The link also has a copy icon. On the request page, <strong>Share request</strong> stays on the card, with <strong>Update seats</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>. <strong>Update seats</strong> changes how many seats you need, from 1 up to the group limit, until a driver offers or the departure time passes. The route, time, and note stay as posted. Changing those seats sends no text.</li>
+                  <li>Once a driver taps <strong>🚗 I can drive</strong> before departure, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat. After the departure time, <strong>I can drive</strong> is hidden and the page says the request time has passed.</li>
                 </ul>
               </td>
               <td>
@@ -853,8 +853,8 @@
                 <ul class="clean">
                   <li>Tap <strong>Post a ride</strong> → choose <strong>Step 1 · 🙋 I need a ride</strong> (neither option is pre-selected so every post is intentional).</li>
                   <li>Enter route, date/time, <strong>Seats needed</strong> (1–6, up to group max), optional <strong>Willing to chip in ($ / seat)</strong>, and optional pickup note. From and To use the same address suggestions as a driver post. When <strong>Trip distance</strong> is on, both taps show the same quiet distance under To.</li>
-                  <li>Confirmation screen &amp; request details include a shareable link with inline <strong>📋</strong> copy icon, <strong>Share on WhatsApp</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>.</li>
-                  <li>Once a driver taps <strong>🚗 I can drive</strong>, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat.</li>
+                  <li>Right after posting, the bottom button is <strong>Share request</strong>. It opens the phone share sheet. The link also has a copy icon. On the request page, <strong>Share request</strong> stays on the card, with <strong>Update seats</strong>, <strong>✕ Cancel request</strong>, and <strong>Sign out on this device</strong>. <strong>Update seats</strong> changes how many seats you need, from 1 up to the group limit, until a driver offers or the departure time passes. The route, time, and note stay as posted. Changing those seats sends no text.</li>
+                  <li>Once a driver taps <strong>🚗 I can drive</strong> before departure, your seats are automatically <strong>✓ Confirmed</strong>, and you can message the driver, update seats, or cancel your seat. After the departure time, <strong>I can drive</strong> is hidden and the page says the request time has passed.</li>
                 </ul>
               </td>
               <td>
@@ -978,8 +978,8 @@
               <td>
                 <ul class="clean">
                   <li><strong>Organizers:</strong> Sign in with Google on <code>jumpin-admin.html?tab=groups</code> (or click <strong>My Groups</strong> in the console header), click <strong>+ New Group</strong>, enter group name, slug (<code>?g=&lt;slug&gt;</code>), and required US/Canada phone, then click <strong>Copy Link</strong> / <strong>Copy Board Link</strong> once approved.</li>
-                  <li><strong>Platform Admin:</strong> Approve, <strong>Suspend</strong>, <strong>Resume</strong>, reject, or delete non-default groups (with clear confirmation popups), monitor platform-wide SMS usage, manage <strong>Platform Settings</strong> (<strong>Platform is open = No</strong> hides all rides/buttons and shows only the Maintenance Mode screen, Home Banner Message, Daily SMS Cap, Auto-Complete &amp; Auto-Cleanup schedules, and the <strong>Mapbox token</strong>), and toggle <strong>Feature Config</strong> switches (<strong>JumpIn Home Page iOS Theme</strong>, <strong>Broadcast SMS</strong>, <strong>Need a Ride (Rider Requests)</strong>, <strong>Address validation</strong>, and <strong>Trip distance</strong>).</li>
-                  <li><strong>Address validation:</strong> Paste a Mapbox token that starts with <code>pk.</code> or <code>sk.</code> on <strong>Platform Settings</strong>. Leave that box blank to keep the saved token. Turn suggestions on or off with <strong>Address validation</strong> on <strong>Feature Config</strong>. <strong>Trip distance</strong> appears under it only while Address validation is on. Turning Address validation off hides Trip distance and turns it off. The public page receives the on/off switches only, never the token.</li>
+                  <li><strong>Platform Admin:</strong> Approve, <strong>Suspend</strong>, <strong>Resume</strong>, reject, or delete non-default groups (with clear confirmation popups), monitor platform-wide SMS usage, manage <strong>Platform Settings</strong> (<strong>Platform is open = No</strong> hides all rides/buttons and shows only the Maintenance Mode screen, Home Banner Message, Daily SMS Cap, Auto-Complete &amp; Auto-Cleanup schedules, and the <strong>Mapbox token</strong>), and toggle <strong>Feature Config</strong> switches (<strong>JumpIn Home Page iOS Theme</strong>, <strong>Broadcast SMS</strong>, <strong>Need a Ride (Rider Requests)</strong>, <strong>Address validation</strong>, <strong>Trip distance</strong>, and <strong>Place names</strong>).</li>
+                  <li><strong>Address validation:</strong> Paste a Mapbox token that starts with <code>pk.</code> or <code>sk.</code> on <strong>Platform Settings</strong>. Leave that box blank to keep the saved token. Turn suggestions on or off with <strong>Address validation</strong> on <strong>Feature Config</strong>. <strong>Trip distance</strong> and <strong>Place names</strong> appear under it only while Address validation is on. Place names adds a store or building, such as Walmart or a YMCA, to the suggestion list. Turning Address validation off hides both switches and turns them off. The public page receives the on/off switches only, never the token.</li>
                 </ul>
               </td>
               <td>
@@ -1075,7 +1075,7 @@
               <td>Post a Ride Request (<em>Need a Ride</em>, when enabled in Feature Config)</td>
               <td><strong>Requester</strong></td>
               <td><code>JumpIn request (From-To): &lt;link&gt;</code> (<code>view=seat</code>; or <code>JumpIn request pending...</code> if approval is required).</td>
-              <td>Appears on the board as <em>Needs a driver</em> once open; requester can cancel anytime or it auto-expires after the completion deadline.</td>
+              <td>Appears on the board as <em>Needs a driver</em> once open. <strong>Share request</strong> opens the phone share sheet. <strong>Update seats</strong> changes the seat count until a driver offers or the time passes, and sends no text. The requester can cancel anytime. After departure, <strong>I can drive</strong> is hidden. The request auto-expires after the completion deadline.</td>
             </tr>
             <tr>
               <td><span class="tag tag-open">Driver Flow</span></td>

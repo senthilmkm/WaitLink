@@ -169,6 +169,7 @@ async function loadPlatformConfig(tx, now) {
     lastRetainRunAt: Number(stored.lastRetainRunAt) || 0,
     addressValidationEnabled: stored.addressValidationEnabled === true,
     routeDistanceEnabled: stored.addressValidationEnabled === true && stored.routeDistanceEnabled === true,
+    placeNamesEnabled: stored.addressValidationEnabled === true && stored.placeNamesEnabled === true,
     mapboxToken: cleanMapboxToken(stored.mapboxToken)
   };
 }
@@ -185,6 +186,7 @@ function addressSettings(raw) {
   return {
     addressValidationEnabled: enabled,
     routeDistanceEnabled: enabled && raw.routeDistanceEnabled === true,
+    placeNamesEnabled: enabled && raw.placeNamesEnabled === true,
     mapboxToken: cleanMapboxToken(raw.mapboxToken)
   };
 }
@@ -193,9 +195,11 @@ function addressGate(storedSettings, platform) {
   const dedicated = addressSettings(storedSettings);
   const enabled = dedicated ? dedicated.addressValidationEnabled : !!(platform && platform.addressValidationEnabled);
   const distance = dedicated ? dedicated.routeDistanceEnabled : !!(platform && platform.routeDistanceEnabled);
+  const placeNames = dedicated ? dedicated.placeNamesEnabled : !!(platform && platform.placeNamesEnabled);
   return {
     enabled: enabled,
     distance: enabled && distance,
+    placeNames: enabled && placeNames,
     token: (dedicated && dedicated.mapboxToken) || (platform && platform.mapboxToken) || ""
   };
 }
@@ -2263,6 +2267,7 @@ function listGroups(db, email, now) {
     const shown = Object.assign({}, platform, {
       addressValidationEnabled: gate.enabled,
       routeDistanceEnabled: gate.distance,
+      placeNamesEnabled: gate.placeNames,
       mapboxToken: gate.token
     });
     if (!isSuper) delete shown.mapboxToken;
@@ -2361,7 +2366,11 @@ function savePlatformConfig(db, email, input, now) {
     const nextNeedARide = body.needARideEnabled !== undefined ? body.needARideEnabled === true : prev.needARideEnabled;
     const nextAddress = body.addressValidationEnabled !== undefined ? body.addressValidationEnabled === true : prevGate.enabled;
     let nextDistance = body.routeDistanceEnabled !== undefined ? body.routeDistanceEnabled === true : prevGate.distance;
-    if (!nextAddress) nextDistance = false;
+    let nextPlaceNames = body.placeNamesEnabled !== undefined ? body.placeNamesEnabled === true : prevGate.placeNames;
+    if (!nextAddress) {
+      nextDistance = false;
+      nextPlaceNames = false;
+    }
     let nextToken = prevGate.token || "";
     if (body.mapboxToken !== undefined && String(body.mapboxToken).trim()) {
       const cleaned = cleanMapboxToken(body.mapboxToken);
@@ -2414,12 +2423,14 @@ function savePlatformConfig(db, email, input, now) {
       lastRetainRunAt: prev.lastRetainRunAt,
       addressValidationEnabled: nextAddress,
       routeDistanceEnabled: nextDistance,
+      placeNamesEnabled: nextPlaceNames,
       mapboxToken: nextToken
     };
     tx.set("carpool_platform/config", next);
     tx.set("carpool_platform/mapbox", {
       addressValidationEnabled: nextAddress,
       routeDistanceEnabled: nextDistance,
+      placeNamesEnabled: nextPlaceNames,
       mapboxToken: nextToken
     });
     tx.set("carpool_platform/public_notice", {
@@ -2428,6 +2439,7 @@ function savePlatformConfig(db, email, input, now) {
       needARideEnabled: nextNeedARide,
       addressValidationEnabled: nextAddress,
       routeDistanceEnabled: nextDistance,
+      placeNamesEnabled: nextPlaceNames,
       maintenanceMessage: nextBanner,
       updatedAt: clock
     });
@@ -2448,7 +2460,7 @@ function suggestionLabel(row) {
   return core.collapse(label).slice(0, 80);
 }
 
-function mapboxSuggest(token, query, sessionToken) {
+function mapboxSuggest(token, query, sessionToken, placeNames) {
   const params = new URLSearchParams({
     q: query,
     access_token: token,
@@ -2456,7 +2468,7 @@ function mapboxSuggest(token, query, sessionToken) {
     language: "en",
     limit: "5",
     country: "US,CA",
-    types: "address,street"
+    types: placeNames ? "address,street,poi" : "address,street"
   });
   const url = "https://api.mapbox.com/search/searchbox/v1/suggest?" + params.toString();
   return fetch(url, { signal: AbortSignal.timeout(4000) }).then(function (res) {
@@ -2484,11 +2496,11 @@ function suggestAddress(db, input, lookup) {
   return db.runTransaction(async function (tx) {
     const platform = await loadPlatformConfig(tx, Date.now());
     const gate = addressGate(await tx.get("carpool_platform/mapbox"), platform);
-    return { enabled: gate.enabled === true, token: gate.token || "" };
+    return { enabled: gate.enabled === true, token: gate.token || "", placeNames: gate.placeNames === true };
   }).then(function (gate) {
     if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
     return Promise.resolve().then(function () {
-      return (lookup || mapboxSuggest)(gate.token, q, session);
+      return (lookup || mapboxSuggest)(gate.token, q, session, gate.placeNames);
     }).then(function (suggestions) {
       const rows = Array.isArray(suggestions) ? suggestions : [];
       return {
