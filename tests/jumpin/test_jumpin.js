@@ -2249,6 +2249,13 @@ it("Need a Ride (Rider Requests): feature flag gating, request/claim/cancel flow
   assert.strictEqual(mounted.root.children[1].querySelectorAll("button").filter(function (b) { return b.className && b.className.indexOf("row") !== -1; }).length, 1);
   mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: fullClaimed, role: "" }), { ride: fullClaimed, when: "Tomorrow" }));
   assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Close");
+  const pastReq = Object.assign({}, reqCardRide, { rideId: "ride_past1", departAt: Date.now() - 60000 });
+  mounted.setState(Object.assign(ui.reduce(ui.blank(), { type: "ride", ride: pastReq, role: "" }), { ride: pastReq, when: "Sun 2:00 PM ET" }));
+  assert.ok(mounted.root.children[1].querySelectorAll("p").some(function (p) { return p.textContent === "This request time has passed. No driver offered a ride."; }));
+  assert.strictEqual(mounted.root.children[2].children[0].children[0].textContent, "Close");
+  assert.strictEqual(mounted.root.querySelectorAll("button").some(function (b) {
+    return (b.children || []).some(function (c) { return String(c.textContent || "").indexOf("I can drive") !== -1; });
+  }), false);
 
   // Requester views own request (no redundant recovery link) and handles stale link or cancels it
   cloudMod.saveSeat(win.localStorage, "res_req1", "sec_req1");

@@ -2216,7 +2216,8 @@
             secTop.appendChild(reqOutRow);
           }
         } else if (!current.role) {
-          secTop.appendChild(el(doc, "p", "muted", "No driver yet — tap I can drive below to offer a ride."));
+          const requestDeparted = !!(ride.departAt && Date.now() >= ride.departAt);
+          secTop.appendChild(el(doc, "p", "muted", requestDeparted ? "This request time has passed. No driver offered a ride." : "No driver yet — tap I can drive below to offer a ride."));
         }
       }
       if (current.status === "open" && ride.seatsLeft === 0 && ride.kind !== "request") {
@@ -3495,7 +3496,8 @@
       if (state.mode === "post" && platformNotice.needARideEnabled && !postRole) label = null;
       if (label === "Post") label = postRole === "rider" ? "Post ride request" : "Post ride";
       if (state.mode === "ride" && state.ride && state.ride.kind === "request" && !state.recovery && !state.claimOpen && !state.sheet && !state.editOpen && !state.waitlistOpen && !state.driverSheet) {
-        if (state.status === "open" && !state.role && platformNotice.needARideEnabled && groupMeta.enabled !== false) label = "🚗 I can drive";
+        const requestDeparted = !!(state.ride.departAt && Date.now() >= state.ride.departAt);
+        if (state.status === "open" && !state.role && !requestDeparted && platformNotice.needARideEnabled && groupMeta.enabled !== false) label = "🚗 I can drive";
         else if (state.status === "open" && state.role === "requester" && state.link) label = "Share on WhatsApp";
         else label = "Close";
       }
