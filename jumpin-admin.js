@@ -734,6 +734,8 @@
           const fIos = page.getElementById("jumpin-feat-ios");
           const fBroadcast = page.getElementById("jumpin-feat-broadcast");
           const fNeedRide = page.getElementById("jumpin-feat-need-ride");
+          const fAddress = page.getElementById("jumpin-feat-address");
+          const pMapbox = page.getElementById("jumpin-plat-mapbox");
           if (pEn) pEn.value = groupsData.platform.platformEnabled === false ? "no" : "yes";
           if (pCap) pCap.value = String(groupsData.platform.platformDailySmsCap != null ? groupsData.platform.platformDailySmsCap : 2000);
           text(page.getElementById("jumpin-plat-cap-used"), "Used: " + (groupsData.platform.dailySmsSent || 0));
@@ -756,6 +758,8 @@
           setToggleState(fIos, !!groupsData.platform.iosThemeEnabled);
           setToggleState(fBroadcast, groupsData.platform.broadcastSmsEnabled !== false);
           setToggleState(fNeedRide, !!groupsData.platform.needARideEnabled);
+          setToggleState(fAddress, !!groupsData.platform.addressValidationEnabled);
+          if (pMapbox) pMapbox.value = groupsData.platform.mapboxToken || "";
         }
         if (groupSelect) {
           groupSelect.textContent = "";
@@ -1293,7 +1297,7 @@
           paint();
         }
       });
-      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride"].forEach(function (id) {
+      ["jumpin-feat-ios", "jumpin-feat-broadcast", "jumpin-feat-need-ride", "jumpin-feat-address"].forEach(function (id) {
         const sw = page.getElementById(id);
         if (sw) sw.addEventListener("click", function () { setToggleState(sw, !getToggleState(sw)); });
       });
@@ -1302,13 +1306,15 @@
         const fIos = page.getElementById("jumpin-feat-ios");
         const fBroadcast = page.getElementById("jumpin-feat-broadcast");
         const fNeedRide = page.getElementById("jumpin-feat-need-ride");
+        const fAddress = page.getElementById("jumpin-feat-address");
         const featErr = page.getElementById("jumpin-feat-error");
         if (featErr) { featErr.textContent = ""; featErr.hidden = true; }
         withBusy(page, featSave, "Saving…", function () {
           return api.savePlatformConfig({
             iosThemeEnabled: getToggleState(fIos),
             broadcastSmsEnabled: getToggleState(fBroadcast),
-            needARideEnabled: getToggleState(fNeedRide)
+            needARideEnabled: getToggleState(fNeedRide),
+            addressValidationEnabled: getToggleState(fAddress)
           }).then(function (res) {
             if (!res || res.ok === false) {
               const msg = (res && res.error) || "Could not save feature config.";
@@ -1356,6 +1362,7 @@
         const pCompInt = page.getElementById("jumpin-plat-complete-interval");
         const pRetEn = page.getElementById("jumpin-plat-retain-enabled");
         const pRetInt = page.getElementById("jumpin-plat-retain-interval");
+        const pMapbox = page.getElementById("jumpin-plat-mapbox");
         withBusy(page, platSave, "Saving…", function () {
           return api.savePlatformConfig({
             platformEnabled: !pEn || pEn.value !== "no",
@@ -1369,7 +1376,8 @@
             completeTripsEnabled: !pCompEn || pCompEn.value !== "off",
             completeTripsIntervalMinutes: pCompInt ? Number(pCompInt.value || 5) : 5,
             retainTripsEnabled: !pRetEn || pRetEn.value !== "off",
-            retainTripsIntervalHours: pRetInt ? Number(pRetInt.value || 24) : 24
+            retainTripsIntervalHours: pRetInt ? Number(pRetInt.value || 24) : 24,
+            mapboxToken: pMapbox ? pMapbox.value : ""
           }).then(function (res) {
             const platErr = page.getElementById("jumpin-plat-error");
             if (!res || res.ok === false) {

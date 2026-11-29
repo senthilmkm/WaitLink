@@ -3131,6 +3131,49 @@ function fakeWindow() {
   return win;
 }
 
+it("keeps address suggestions behind the platform switch and hides the Mapbox token", async function () {
+  const NOW = Date.UTC(2026, 10, 29, 15, 0, 0);
+  const db = service.createMemoryDb({
+    "settings/carpool_config": { enabled: true, adminEmails: ["group@example.com"] }
+  });
+  const saved = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, {
+    addressValidationEnabled: true,
+    mapboxToken: "pk.test-token"
+  }, NOW);
+  assert.strictEqual(saved.ok, true);
+  assert.strictEqual(saved.platform.addressValidationEnabled, true);
+  const notice = db.snapshot()["carpool_platform/public_notice"];
+  assert.strictEqual(notice.addressValidationEnabled, true);
+  assert.strictEqual(notice.mapboxToken, undefined);
+  const kept = await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { mapboxToken: "   ", addressValidationEnabled: false }, NOW);
+  assert.strictEqual(kept.platform.mapboxToken, "pk.test-token");
+  assert.strictEqual(kept.platform.addressValidationEnabled, false);
+  assert.strictEqual((await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { mapboxToken: "hello" }, NOW)).ok, false);
+  const off = await service.suggestAddress(db, { q: "728 Balboa Court" }, function () { throw new Error("lookup"); });
+  assert.deepStrictEqual(off.suggestions, []);
+  await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { addressValidationEnabled: true }, NOW);
+  let seen = "";
+  const on = await service.suggestAddress(db, { q: "728 Balboa", sessionToken: "sess_1" }, function (token, query) {
+    seen = token + "|" + query;
+    return [{ label: "728 Balboa Court, Fort Mill, South Carolina 29715, United States" }, { label: "" }];
+  });
+  assert.strictEqual(seen, "pk.test-token|728 Balboa");
+  assert.strictEqual(on.suggestions.length, 1);
+  assert.ok(on.suggestions[0].label.indexOf("Fort Mill") !== -1);
+  const failed = await service.suggestAddress(db, { q: "728 Balboa" }, function () { return Promise.reject(new Error("down")); });
+  assert.deepStrictEqual(failed.suggestions, []);
+  const asSuper = await service.listGroups(db, service.SUPERADMIN_EMAIL, NOW);
+  assert.strictEqual(asSuper.platform.mapboxToken, "pk.test-token");
+  const asGroup = await service.listGroups(db, "group@example.com", NOW);
+  assert.strictEqual(asGroup.ok, true);
+  assert.strictEqual(asGroup.isSuperAdmin, false);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(asGroup.platform, "mapboxToken"), false);
+  assert.strictEqual(asGroup.platform.addressValidationEnabled, true);
+  const handlers = require("../../jumpin/handlers.js");
+  const routed = await handlers.call(db, "carpoolSuggestAddress", { q: "ab" }, null, NOW);
+  assert.deepStrictEqual(routed.suggestions, []);
+});
+
 (async function main() {
   console.log("======================================================================");
   console.log("JUMPIN TEST SUITE");

@@ -553,6 +553,7 @@
             <label>Platform Contact Email<input id="jumpin-plat-email" type="email" value="senthil930@gmail.com"></label>
             <p class="admin-note muted admin-full-span" style="margin:-6px 0 8px;">Notification &amp; support contact email only — does not grant Platform Admin sign-in access.</p>
             <label>Platform Admin Phone (US/Canada)<input id="jumpin-plat-phone" type="tel" value="9802531359"></label>
+            <label class="admin-full-span" title="Leave blank to keep the saved token. The public page never receives this value.">Mapbox token<input id="jumpin-plat-mapbox" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
             <label>Default Support / Tip Handle<input id="jumpin-plat-support" type="text" maxlength="80" placeholder="e.g. Zelle:name@email.com"></label>
             <label class="admin-full-span">Home Maintenance / Banner Message (optional, max 200 chars)<textarea id="jumpin-plat-banner" rows="2" maxlength="200" placeholder="e.g. Scheduled SMS maintenance tonight 10–11 PM"></textarea></label>
             <div class="admin-pair-group">
@@ -627,6 +628,13 @@
                 <div class="admin-toggle-desc">Allow riders to post ride requests when no matching driver trip exists.</div>
               </div>
               <button type="button" class="admin-switch" id="jumpin-feat-need-ride" role="switch" aria-checked="false" aria-label="Need a Ride (Rider Requests)"><span class="admin-switch-knob"></span><span class="admin-switch-text">Off</span></button>
+            </div>
+            <div class="admin-toggle-row">
+              <div>
+                <div class="admin-toggle-title">Address validation</div>
+                <div class="admin-toggle-desc">When on, From and To show address suggestions. When off, they stay a normal text box.</div>
+              </div>
+              <button type="button" class="admin-switch" id="jumpin-feat-address" role="switch" aria-checked="false" aria-label="Address validation"><span class="admin-switch-knob"></span><span class="admin-switch-text">Off</span></button>
             </div>
           </div>
           <p class="error" id="jumpin-feat-error" hidden style="margin-bottom:10px;"></p>
@@ -720,8 +728,8 @@
   <script src="/firebase-auth-compat.js"></script>
   <script src="/firebase-firestore-compat.js"></script>
   <script src="/jumpin/core.js?v=20261126j"></script>
-  <script src="/jumpin/cloud.js?v=20261126j"></script>
+  <script src="/jumpin/cloud.js?v=20261129j"></script>
   <script src="/jumpin/admin-state.js?v=20261126j"></script>
-  <script src="/jumpin-admin.js?v=20261129h"></script>
+  <script src="/jumpin-admin.js?v=20261129j"></script>
 </body>
 </html>

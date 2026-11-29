@@ -165,8 +165,16 @@ async function loadPlatformConfig(tx, now) {
     lastCompleteRunAt: Number(stored.lastCompleteRunAt) || 0,
     retainTripsEnabled: stored.retainTripsEnabled !== false,
     retainTripsIntervalHours: retainInterval,
-    lastRetainRunAt: Number(stored.lastRetainRunAt) || 0
+    lastRetainRunAt: Number(stored.lastRetainRunAt) || 0,
+    addressValidationEnabled: stored.addressValidationEnabled === true,
+    mapboxToken: cleanMapboxToken(stored.mapboxToken)
   };
+}
+
+function cleanMapboxToken(raw) {
+  const text = String(raw || "").trim();
+  if (!text || text.length > 256 || !/^(pk|sk)\./.test(text)) return "";
+  return text;
 }
 
 function canSendBoth(config, platform, now) {
@@ -2147,7 +2155,9 @@ function listGroups(db, email, now) {
     arr(gi.groups).forEach(function (g) {
       if (isSuper || arr(g.adminEmails).indexOf(caller) !== -1) list.push(g);
     });
-    return { ok: true, isSuperAdmin: isSuper, platform: platform, groups: list };
+    const shown = Object.assign({}, platform);
+    if (!isSuper) delete shown.mapboxToken;
+    return { ok: true, isSuperAdmin: isSuper, platform: shown, groups: list };
   });
 }
 
@@ -2239,6 +2249,13 @@ function savePlatformConfig(db, email, input, now) {
     const nextIos = body.iosThemeEnabled !== undefined ? body.iosThemeEnabled === true : prev.iosThemeEnabled;
     const nextBroadcastSms = body.broadcastSmsEnabled !== undefined ? body.broadcastSmsEnabled !== false : prev.broadcastSmsEnabled;
     const nextNeedARide = body.needARideEnabled !== undefined ? body.needARideEnabled === true : prev.needARideEnabled;
+    const nextAddress = body.addressValidationEnabled !== undefined ? body.addressValidationEnabled === true : prev.addressValidationEnabled;
+    let nextToken = prev.mapboxToken || "";
+    if (body.mapboxToken !== undefined && String(body.mapboxToken).trim()) {
+      const cleaned = cleanMapboxToken(body.mapboxToken);
+      if (!cleaned) return { ok: false, error: "Enter a Mapbox token that starts with pk. or sk." };
+      nextToken = cleaned;
+    }
     const nextBanner = body.maintenanceMessage !== undefined ? core.collapse(core.stripTags(body.maintenanceMessage || "")).slice(0, 200) : prev.maintenanceMessage;
     const nextSupport = body.platformSupportNote !== undefined
       ? (core.collapse(core.stripTags(body.platformSupportNote || "")).slice(0, 80) || PLATFORM_SUPPORT_NOTE)
@@ -2282,17 +2299,80 @@ function savePlatformConfig(db, email, input, now) {
       lastCompleteRunAt: prev.lastCompleteRunAt,
       retainTripsEnabled: nextRetainEnabled,
       retainTripsIntervalHours: nextRetainInterval,
-      lastRetainRunAt: prev.lastRetainRunAt
+      lastRetainRunAt: prev.lastRetainRunAt,
+      addressValidationEnabled: nextAddress,
+      mapboxToken: nextToken
     };
     tx.set("carpool_platform/config", next);
     tx.set("carpool_platform/public_notice", {
       platformEnabled: nextEnabled,
       iosThemeEnabled: nextIos,
       needARideEnabled: nextNeedARide,
+      addressValidationEnabled: nextAddress,
       maintenanceMessage: nextBanner,
       updatedAt: clock
     });
     return { ok: true, platform: next };
+  });
+}
+
+function suggestionLabel(row) {
+  const full = core.collapse((row && row.full_address) || "");
+  const name = core.collapse((row && (row.name || row.address)) || "");
+  const place = core.collapse((row && row.place_formatted) || "").replace(/, (United States|Canada)$/, "");
+  const combined = core.collapse([name, place].filter(Boolean).join(", "));
+  const label = full.length && full.length <= 80 ? full : combined;
+  return core.collapse(label).slice(0, 80);
+}
+
+function mapboxSuggest(token, query, sessionToken) {
+  const params = new URLSearchParams({
+    q: query,
+    access_token: token,
+    session_token: sessionToken || ("s_" + Date.now()),
+    language: "en",
+    limit: "5",
+    country: "US,CA",
+    types: "address,street"
+  });
+  const url = "https://api.mapbox.com/search/searchbox/v1/suggest?" + params.toString();
+  return fetch(url, { signal: AbortSignal.timeout(4000) }).then(function (res) {
+    if (!res.ok) return [];
+    return res.json();
+  }).then(function (body) {
+    const rows = body && Array.isArray(body.suggestions) ? body.suggestions : [];
+    const out = [];
+    rows.forEach(function (row) {
+      const label = suggestionLabel(row);
+      if (!label || out.some(function (item) { return item.label === label; })) return;
+      out.push({ label: label });
+    });
+    return out.slice(0, 5);
+  }).catch(function () { return []; });
+}
+
+function suggestAddress(db, input, lookup) {
+  const q = core.collapse(String((input && input.q) || "")).slice(0, 80);
+  if (q.length < 3) return Promise.resolve({ ok: true, suggestions: [] });
+  const session = String((input && input.sessionToken) || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  return db.runTransaction(async function (tx) {
+    const platform = await loadPlatformConfig(tx, Date.now());
+    return { enabled: platform.addressValidationEnabled === true, token: platform.mapboxToken || "" };
+  }).then(function (gate) {
+    if (!gate.enabled || !gate.token) return { ok: true, suggestions: [] };
+    return Promise.resolve().then(function () {
+      return (lookup || mapboxSuggest)(gate.token, q, session);
+    }).then(function (suggestions) {
+      const rows = Array.isArray(suggestions) ? suggestions : [];
+      return {
+        ok: true,
+        suggestions: rows.map(function (row) {
+          return { label: core.collapse(row && row.label).slice(0, 80) };
+        }).filter(function (row) { return row.label; }).slice(0, 5)
+      };
+    }, function () {
+      return { ok: true, suggestions: [] };
+    });
   });
 }
 
@@ -2990,5 +3070,6 @@ module.exports = {
   listGroups: listGroups,
   reviewGroup: reviewGroup,
   savePlatformConfig: savePlatformConfig,
-  searchMembers: searchMembers
+  searchMembers: searchMembers,
+  suggestAddress: suggestAddress
 };

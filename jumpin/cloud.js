@@ -260,9 +260,10 @@
         platformEnabled: !data || data.platformEnabled !== false,
         iosThemeEnabled: !!(data && data.iosThemeEnabled === true),
         needARideEnabled: !!(data && data.needARideEnabled === true),
+        addressValidationEnabled: !!(data && data.addressValidationEnabled === true),
         maintenanceMessage: (data && typeof data.maintenanceMessage === "string") ? data.maintenanceMessage : ""
       });
-    }, function () { onNotice({ platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, maintenanceMessage: "" }); });
+    }, function () { onNotice({ platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" }); });
   }
 
   function attach(win) {
@@ -393,6 +394,7 @@
       listGroups: function () { return call("carpoolListGroups", {}); },
       reviewGroup: function (body) { return call("carpoolReviewGroup", body); },
       savePlatformConfig: function (body) { return call("carpoolAdminSavePlatformConfig", body); },
+      suggestAddress: function (q, sessionToken) { return call("carpoolSuggestAddress", { q: q, sessionToken: sessionToken }); },
       searchMembers: function (body) { return call("carpoolAdminSearchMembers", body); },
       groupId: gid,
       watchBoard: function (onChange) { return watchBoard(win, onChange, gid); },

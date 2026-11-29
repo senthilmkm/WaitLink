@@ -390,7 +390,9 @@
       "body.jumpin-ios #jumpin-mid .confirm,body.jumpin-ios #jumpin-root.app-screen #jumpin-mid.post-card{border:0.5px solid rgba(60,60,67,.16);border-radius:16px;box-shadow:none}",
       "body.jumpin-ios #jumpin-mid .hero button.cta,body.jumpin-ios #jumpin-bottom button{background:#0891b2;border-radius:14px;box-shadow:none}",
       "body.jumpin-ios #jumpin-root.portal #jumpin-bottom{background:rgba(249,249,249,.86);backdrop-filter:blur(20px);border-top:0.5px solid rgba(60,60,67,.2)}",
-      "@media (max-width:700px){body.jumpin-ios #jumpin-sheet{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet.compact-info{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet::before{content:\"\";display:block;width:38px;height:4px;border-radius:999px;background:#d1d1d6;margin:-10px auto 14px}}"
+      "@media (max-width:700px){body.jumpin-ios #jumpin-sheet{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet.compact-info{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}body.jumpin-ios #jumpin-sheet::before{content:\"\";display:block;width:38px;height:4px;border-radius:999px;background:#d1d1d6;margin:-10px auto 14px}}",
+      ".addr-suggest{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px}",
+      ".addr-suggest-item{display:block;width:100%;margin:0;text-align:left;min-height:40px;padding:8px 10px;border:1px solid #d7dee8;border-radius:10px;background:#fff;color:#0f172a;font-size:14px;font-weight:600;cursor:pointer}"
     ].join("");
     doc.head.appendChild(style);
   }
@@ -412,6 +414,44 @@
     function groupMaxSeats() {
       return Math.max(1, Math.min(6, Number(groupMeta && groupMeta.maxSeats) || 6));
     }
+    function attachAddressSuggest(doc, input) {
+      if (!platformNotice.addressValidationEnabled || !cloud || !cloud.suggestAddress || !input) return;
+      const box = el(doc, "div", "addr-suggest");
+      box.hidden = true;
+      input.parentNode.insertBefore(box, input.nextSibling);
+      let timer = null;
+      let seq = 0;
+      const session = "s_" + Date.now() + "_" + Math.random().toString(16).slice(2);
+      function hide() { box.hidden = true; box.textContent = ""; }
+      on(input, "input", function () {
+        if (timer) clearTimeout(timer);
+        const q = String(input.value || "").trim();
+        if (q.length < 3) { hide(); return; }
+        timer = setTimeout(function () {
+          const ticket = ++seq;
+          cloud.suggestAddress(q, session).then(function (res) {
+            if (ticket !== seq) return;
+            const rows = res && Array.isArray(res.suggestions) ? res.suggestions : [];
+            box.textContent = "";
+            if (!rows.length) { box.hidden = true; return; }
+            rows.forEach(function (row) {
+              const label = String(row && row.label || "").slice(0, 80);
+              if (!label) return;
+              const btn = el(doc, "button", "addr-suggest-item", label);
+              btn.type = "button";
+              on(btn, "mousedown", function (e) { if (e && e.preventDefault) e.preventDefault(); });
+              on(btn, "click", function () {
+                input.value = label;
+                hide();
+              });
+              box.appendChild(btn);
+            });
+            box.hidden = !box.children.length;
+          }, function () { if (ticket === seq) hide(); });
+        }, 300);
+      });
+      on(input, "blur", function () { setTimeout(hide, 200); });
+    }
     function groupHorizonDays() {
       return Math.max(1, Math.min(60, Number(groupMeta && groupMeta.horizonDays) || 30));
     }
@@ -422,7 +462,7 @@
       if (horizon >= 42) choices.push(6);
       return choices;
     }
-    let platformNotice = { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, maintenanceMessage: "" };
+    let platformNotice = { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" };
     let driverEditOpen = false;
     let extrasOpen = false;
     let updatesOpen = false;
@@ -926,6 +966,7 @@
       sheet.appendChild(el(doc, "label", "lbl", "From"));
       if (state.error && state.field === "from") fromIn.className = "input-invalid";
       sheet.appendChild(fromIn);
+      attachAddressSuggest(doc, fromIn);
       if (state.error && state.field === "from") sheet.appendChild(el(doc, "p", "error", state.error));
       const toHead = el(doc, "div");
       toHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:0 0 4px;";
@@ -948,6 +989,7 @@
       sheet.appendChild(toHead);
       if (state.error && state.field === "to") toIn.className = "input-invalid";
       sheet.appendChild(toIn);
+      attachAddressSuggest(doc, toIn);
       if (state.error && state.field === "to") sheet.appendChild(el(doc, "p", "error", state.error));
       const editPair = el(doc, "div", "form-pair");
       const editDateCol = el(doc, "div");
@@ -1366,6 +1408,7 @@
         inp.value = val || "";
         if (state.error && state.field === name && type !== "date" && type !== "time") inp.className = "input-invalid";
         sheet.appendChild(inp);
+        if (name === "from" || name === "to") attachAddressSuggest(doc, inp);
         if (type === "date") attachDatePicker(doc, sheet, inp, state.error && state.field === name);
         else if (type === "time") attachTimePicker(doc, sheet, inp, state.error && state.field === name);
         if (state.error && state.field === name) sheet.appendChild(el(doc, "p", "error", state.error));
@@ -2833,6 +2876,7 @@
           postInputs[spec[0]] = input;
           if (state.error && state.field === spec[0] && !isDt) input.className = "input-invalid";
           host.appendChild(input);
+          if (spec[0] === "from" || spec[0] === "to") attachAddressSuggest(doc, input);
           if (spec[0] === "date") attachDatePicker(doc, host, input, state.error && state.field === "date", function () { pickedWhen = ""; syncWhenChips(); }, spec[4]);
           else if (spec[0] === "time") attachTimePicker(doc, host, input, state.error && state.field === "time", function () { pickedWhen = ""; syncWhenChips(); }, spec[4]);
           if (state.error && state.field === spec[0]) host.appendChild(el(doc, "p", "error", state.error));
@@ -3649,7 +3693,7 @@
       }
       if (cloud.watchPlatformNotice) {
         cleanups.push(cloud.watchPlatformNotice(function (notice) {
-          platformNotice = notice || { platformEnabled: true, iosThemeEnabled: false, maintenanceMessage: "" };
+          platformNotice = notice || { platformEnabled: true, iosThemeEnabled: false, needARideEnabled: false, addressValidationEnabled: false, maintenanceMessage: "" };
           syncIosTheme();
           if (state.mode === "board") draw();
         }));

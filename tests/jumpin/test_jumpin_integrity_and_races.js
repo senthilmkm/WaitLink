@@ -268,6 +268,9 @@ test("8. Need a Ride: Feature Flag, Concurrent Claim Race, and Single-Segment SM
   assert.ok(adminHtml.indexOf("jumpin-plat-cap-used") !== -1, "Platform daily cap must show a used count");
   assert.ok(adminJs.indexOf("jumpin-daily-used") !== -1 && adminJs.indexOf("jumpin-plat-cap-used") !== -1, "Admin script must fill both used counts");
   assert.ok(adminJs.indexOf("needARideEnabled") !== -1, "jumpin-admin.js must persist needARideEnabled");
+  assert.ok(adminHtml.indexOf("jumpin-feat-address") !== -1, "Feature Config must have the address validation switch");
+  assert.ok(adminHtml.indexOf("jumpin-plat-mapbox") !== -1, "Platform settings must have the Mapbox token field");
+  assert.ok(adminJs.indexOf("addressValidationEnabled") !== -1, "Admin script must save the address validation switch");
 
   const db = service.createMemoryDb({ "settings/carpool_config": { enabled: true } });
   await service.savePlatformConfig(db, service.SUPERADMIN_EMAIL, { needARideEnabled: true }, NOW);
